@@ -1,0 +1,371 @@
+---
+title: "Cartographie par département présentant les résultats d'IHC"
+output: html_document
+---
+
+```{r chargement_packages}
+library(sf)
+library(dplyr)
+library(tmap)
+library(maptiles)
+library(tidyterra)
+library(tidyverse)
+```
+
+# 1. Chargement et préparation des données
+
+```{r chargement_donnees}
+#chargement de la table contenant la liste des stations avec leurs données géographiques
+stations <- st_read(here::here("Data/qgis", 
+                               "stations_CARHYCE.gpkg")) %>% 
+  mutate(
+    #modifier le numéro de département lorsqu'on a 28
+    SME_CD_DEPARTEMENT = case_when(
+       SME_CD_DEPARTEMENT=="28"~"27",
+       TRUE ~SME_CD_DEPARTEMENT
+      ),
+    #modifier le nom de département lorsqu'on a Eure-et-Loir
+    Libelle_departement = case_when(
+     Libelle_departement=="Eure-et-Loir"~"Eure",
+     TRUE ~Libelle_departement
+    ))
+
+#table contenant les données d'IHC
+data_valo_operation <- readRDS(here::here("Data/clean_data", 
+                                          "data_valo_last_ope.rds")) %>%
+  #sélection des variables
+  select(
+    `Identifiant opération`,
+    `Localisation station de mesure`,
+    `Code station`,
+    `Code du point de prélèvement`,
+    IHC,
+    `Classe IHC`
+  ) %>%
+  #jointure pour ajouter le code de dept, son nom et la localisation (geom)
+  left_join(
+    stations %>%
+      select(
+        Code_station_SANDRE,
+        SME_CD_DEPARTEMENT,
+        Libelle_departement,
+        geom
+      ),
+    by = c("Code station" = "Code_station_SANDRE")
+  ) %>% 
+  #transformer la variable `Classe IHC` en facteur et ordonner les niveau
+  mutate(`Classe IHC` = factor(
+    `Classe IHC`,
+    levels = c("tres faible", "faible", "moyen", "fort", "tres fort")
+  )) %>% 
+  #transformer la table en objet sf()
+  st_as_sf(sf_column_name = "geom")
+
+#table permettant de tracer les cours d'eau
+cours_eau <-
+  sf::read_sf(
+    "\\\\ad.intra\\dfs\\COMMUNS\\REGIONS\\nor\\DR\\OFB\\SIG\\DR\\REFERENTIEL\\BD CARTHAGE\\NOR_COURS_D_EAU.gpkg"
+  ) 
+```
+
+```{r}
+#définir les couleurs associées aux classes d'IHC
+palette_col <- setNames(
+  c("darkgreen", "green", "orange", "red", "darkred"),
+  c("tres faible", "faible", "moyen", "fort", "tres fort")
+)
+```
+
+# 2. Fonction générique permettant de générer les cartes par département
+```{r}
+creer_carte_departement <- function(dept){
+  
+  #1 Préparation des données
+  #table permettant de tracer les départements
+  dept_normandie <- sf::st_read(
+    here::here("Data/qgis", "Normandie_DEPARTEMENT.gpkg"),
+    quiet = TRUE
+    ) %>%
+    dplyr::filter(INSEE_DEP == dept) %>% #filtrer sur le département étudié
+    dplyr::distinct()
+  
+  #objet contenant le libelle du département
+  nom_dept <- dept_normandie$NOM
+  
+  #Filtrer les données d'IHC
+  data_dept <- data_valo_operation %>%
+    dplyr::filter(SME_CD_DEPARTEMENT == dept) %>% 
+    dplyr::distinct()
+
+  #Pour chaque station, identifier le cours d'eau le plus proche
+  indice_ce <- sf::st_nearest_feature(
+    data_dept,
+    cours_eau
+  )
+  
+  #Table contenant les cours d'eau associés aux stations   
+  CE_CARHYCE <- cours_eau[indice_ce, ] %>%
+    dplyr::distinct(TOPONYME, .keep_all = TRUE)
+  
+  #objet qui sera utilisé comme fond de carte, zoomé sur le dept étudié
+  fond_sat <- maptiles::get_tiles(
+    dept_normandie,
+    provider = "Esri.WorldImagery",
+    crop = TRUE,
+    zoom = 10
+  )
+  
+  #objet permettant de masquer ce qui est en dehors du département
+  fond_sat_mask <- terra::mask(
+    fond_sat,
+    terra::vect(dept_normandie)
+  )
+  
+  #définir l'emprise de la carte
+  bbox <- sf::st_bbox(dept_normandie)
+
+  marge_x <- (bbox$xmax - bbox$xmin) * 0
+  marge_y <- (bbox$ymax - bbox$ymin) * 0
+
+  stations_labels <- data_dept %>%
+    cbind(sf::st_coordinates(.))
+  
+  
+  # 2. Création de la carte
+  carte <- ggplot2::ggplot() +
+    # fond satellite complet estompé
+    geom_spatraster_rgb(
+      data = fond_sat,
+      alpha = 0.2
+    ) +
+  
+    # fond satellite du département
+    geom_spatraster_rgb(
+      data = fond_sat_mask,
+      alpha = 0.5
+    ) +
+  
+    #contours du département en noir
+    ggplot2::geom_sf(
+      data = dept_normandie,
+      fill = NA, 
+      size = 0.4,
+      col = "black"
+    ) +
+    
+    #faire apparaître les cours d'eau don le rang de strahler est inférieur ou égal à 4
+    ggplot2::geom_sf(
+      data = cours_eau%>% 
+        dplyr::filter(CLASSE <= 4), #sélection sur le rang du cours d'eau pour simplifier la carte  
+      colour = "lightblue",
+      linewidth = 0.4
+    ) +
+    #ajouter les cours d'eau sur lesquels sont nos stations, nécessaire car il est possible qu'ils aient un rang de strahler >4
+    #on est donc sur que le cours d'eau soit tracé
+    ggplot2::geom_sf(
+      data = CE_CARHYCE,  
+      colour = "lightblue",
+      linewidth = 0.5
+    ) +
+    #ajouter les points des stations, dont le mise en forme dépend de la classe IHC
+    ggplot2::geom_sf(
+      data = data_dept,
+      aes(fill= `Classe IHC`), #couleur selon valeur IHC
+      shape=21,
+      size = 4.5
+    ) +
+    ggplot2::scale_fill_manual(values = palette_col)+ #associer la palette de couleurs
+    #ajouter le label des cours d'eau
+    ggplot2::geom_sf_text(
+      data = CE_CARHYCE,
+      aes(label = TOPONYME),
+      color = "dodgerblue4",
+      size = 1.7,
+      fontface = "bold.italic"
+    )+
+    #ajouter le label des stations
+    ggrepel::geom_label_repel(
+      data = stations_labels,
+      aes(
+        X,
+        Y,
+        label = stringr::str_wrap(Localisation.station.de.mesure, 
+                                  width = 27) #permet de maitriser les retours à la ligne
+      ),
+      size = 1.2,
+      color = "black",
+      fill = scales::alpha("white", 0.7), #fond blanc dans les étiquettes
+      label.size = 0.3,
+      box.padding = 0.3,
+      point.padding = 0.3,
+      force=10,
+      min.segment.length = 0,
+      segment.color = "black",
+      segment.size = 0.4
+    )+
+    #imposer l'emprise de la carte
+    coord_sf(
+      xlim = c(bbox$xmin - marge_x,
+               bbox$xmax + marge_x),
+      ylim = c(bbox$ymin - marge_y,
+               bbox$ymax + marge_y),
+      expand = FALSE
+    )+
+    #ajouter l'échelle
+    ggspatial::annotation_scale(
+        location = "br",
+        line_width = 0.2,
+        height = grid::unit(0.1, "cm"),
+        width_hint = 0.15
+      )+
+    #ajouter le nord
+    ggspatial::annotation_north_arrow(
+        which_north = "true",
+        style = ggspatial::north_arrow_orienteering(),
+        width = grid::unit(0.5, "cm"),
+        height = grid::unit(0.6, "cm")
+      )+
+    labs(title=paste0("Carte présentant les notes IHC obtenues pour les stations du département: ", 
+                      nom_dept, 
+                      " - ", 
+                      dept),
+       caption="L'indicateur Hydromorphologique Carhyce (IHC) permet d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE. Il varie entre 0 et 1, où 0 correspond à un faible écart aux conditions de référence.",
+       x="",
+       y="",
+       fill="Ecart à la référence")+
+    theme_bw()+
+    theme(plot.title=ggtext::element_textbox_simple(size=11, 
+                                                    face="bold",
+                                                    margin=margin(b=5,t=5)),
+          plot.caption=ggtext::element_textbox_simple(size=9,
+                                                       margin=margin(b=5,t=0)),
+          legend.title=element_text(size=9, face="bold"),
+          legend.text=element_text(size=7),
+          legend.background = element_blank(),
+          legend.box.background = element_blank(),
+          legend.key = element_blank(),
+          plot.caption.position = "panel",
+          panel.grid.major = element_blank(),
+          panel.grid.minor = element_blank(),
+          axis.text = element_blank(),
+          axis.ticks = element_blank())
+    
+    return(carte)
+  
+  #Supprimer les fichiers temporaires
+  base::unlink("Script/rosm.cache", recursive = TRUE)
+}
+```
+
+# 3. Générer les cartes par département
+J'ai choisi de faire les départements un à un car ils n'ont pas la même forme, 
+donc il vaut mieux ajuster le format de sortie.
+
+## Département 14
+
+```{r}
+#Créer la carte
+carte_14 <- creer_carte_departement(dept="14")
+
+#sauvegarder la carte en local
+ggplot2::ggsave(
+  filename = "../Output/Cartes_SD/carte_14.jpg",
+  plot = carte_14,
+  width = 10,       
+  height =6
+)
+
+#Faire une copie sur le réseau
+file.copy(
+  "../Output/Cartes_SD/carte_14.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_14.jpg",
+  overwrite = TRUE
+)
+```
+
+## Département 27
+```{r}
+#Créer la carte
+carte_27 <- creer_carte_departement(dept="27")
+
+#sauvegarder la carte en local
+ggplot2::ggsave(
+  filename = "../Output/Cartes_SD/carte_27.jpg",
+  plot = carte_27,
+  width = 8,       
+  height =6
+)
+
+#Faire une copie sur le réseau
+file.copy(
+  "../Output/Cartes_SD/carte_27.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_27.jpg",
+  overwrite = TRUE
+)
+```
+
+,
+          legend.position = "bottom",
+          legend.title.position = "top"
+
+## Département 50
+```{r}
+#Créer la carte
+carte_50 <- creer_carte_departement(dept="50")
+
+#sauvegarder la carte en local
+ggplot2::ggsave(
+  filename = "../Output/Cartes_SD/carte_50.jpg",
+  plot = carte_50,
+  width = 6,       
+  height =8
+)
+
+#Faire une copie sur le réseau
+file.copy(
+  "../Output/Cartes_SD/carte_50.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_50.jpg",
+  overwrite = TRUE
+)
+```
+## Département 61
+```{r}
+#Créer la carte
+carte_61 <- creer_carte_departement(dept="61")
+
+#sauvegarder la carte en local
+ggplot2::ggsave(
+  filename = "../Output/Cartes_SD/carte_61.jpg",
+  plot = carte_61,
+  width = 10,       
+  height =6
+)
+
+#Faire une copie sur le réseau
+file.copy(
+  "../Output/Cartes_SD/carte_61.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_61.jpg",
+  overwrite = TRUE
+)
+```
+
+## Département 76
+```{r}
+#Créer la carte
+carte_76 <- creer_carte_departement(dept="76")
+
+#sauvegarder la carte en local
+ggplot2::ggsave(
+  filename = "../Output/Cartes_SD/carte_76.jpg",
+  plot = carte_76,
+  width = 9,       
+  height =6
+)
+
+#Faire une copie sur le réseau
+file.copy(
+  "../Output/Cartes_SD/carte_76.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_76.jpg",
+  overwrite = TRUE
+)
+```

@@ -1,0 +1,157 @@
+---
+title: "Préparation des données utilisées pour la valorisation CARHYCE"
+output: html_document
+---
+
+Ce script permet de télécharger les données CARHYCE depuis l'IED, puis de les importer sur R afin de créer une table commune.
+Cette table nous permettra ensuite de réaliser la valorisation ce ces données à l'echelle de la région, des HER2 et des départements.
+
+# 1. Procédure de téléchargement des données
+
+## A. Préparer l'environnement de travail
+
+L'ensemble du travail réalisé est fait sur Rstudio.   
+Pour commencer, il faut créer un dossier en local qui va accueillir notre projet .R nommé **"valorisation_CARHYCE"**.  
+Dans ce dossier, créer les dossiers suivants:<br>
+- Data <br>
+- Output <br>
+- R <br>
+- Report <br>
+- Script <br>
+
+Dans le dossier **"Data"**, créer les sous-dossiers **"export_03"**, **"export_04"**, **qgis** et **"clean_data"**.  
+
+## B. Téléchargement des données
+
+Se connecter à l'IED CARHYCE à l'adresse https://analytics.huma-num.fr/ied_carhyce/ .<br>
+
+Nos stations d'étude se situent dans les bassins Seine-Normandie et Loire-Bretagne. <br>
+Sur l'interface, l'export des données se fait par bassin, ainsi nous allons faire deux export.<br>
+
+Dans le panneau de gauche, partie **sélection des données**, cliquer sur **"Bassin"**.  
+
+### *Export bassin Seine-Normandie*
+
+Dans **Bassin**, sélectionner **SEINE-NORMANDIE**. <br>
+Puis aller dans l'onglet **Catalogue de données**, cliquer sur le sous-onglet **Tableaux de données** et
+sélectionner **Opérations**.
+
+Enfin, aller en bas de la page et cliquer sur **Exporter**.<br>
+Le téléchargement du fichier est lancé. Une fois télécharger sur l'ordinateur, ranger le ficher dans le dossier ~/valorisation_CARHYCE/Data/export_03.
+
+### *Export bassin Loire-Bretagne*
+
+Dans **Bassin**, sélectionner **LOIRE-BRETAGNE**. <br>
+Puis aller dans l'onglet **Catalogue de données**, cliquer sur le sous-onglet **Tableaux de données** et
+sélectionner **Opérations**.
+
+Enfin, aller en bas de la page et cliquer sur **Exporter**.<br>
+Le téléchargement du fichier est lancé. Une fois télécharger sur l'ordinateur, ranger le ficher dans le dossier ~/valorisation_CARHYCE/Data/export_04.
+
+
+# 2. Installation
+
+## A. Chargement des packages
+```{r chargement_packages, warning=FALSE, message=FALSE}
+library(tidyverse)
+library(readr)
+library(here)
+library(data.table)
+library(readxl)
+library(writexl)
+```
+
+## B. Chargement des données
+```{r}
+#Chargement de la liste des stations suivies par la DR Normandie
+codes_stations_suivies <- readRDS("~/Git/qualite_CARHYCE/Data/clean_data/codes_stations_suivies.rds")
+
+# charger les données du bassin Seine-Normandie
+export_03 <- read_delim("../Data/export_03/Operations_2026-10-14.csv", 
+                        delim = ";", 
+                        escape_double = FALSE, 
+                        trim_ws = TRUE,
+                        col_types = cols(.default = col_character()))
+
+# charger les données du bassin Loire-Bretagne
+export_04 <- read_delim("../Data/export_04/Operations_2026-10-14.csv", 
+                        delim = ";", 
+                        escape_double = FALSE, 
+                        trim_ws = TRUE,
+                        col_types = cols(.default = col_character()))
+```
+
+
+## C. Arrangement des données 
+
+### a. Table contenant l'ensemble des données d'opérations réalisées sur les stations suivies.
+```{r}
+#Jointure des deux tables
+valo_operation <- bind_rows(export_03, export_04) %>% 
+  filter(`Code station` %in% codes_stations_suivies) %>% #garder les stations étudiées en Normandie
+  distinct() 
+
+#Télécharger les données en local
+saveRDS(valo_operation,
+        here("Data/clean_data", "data_valo_operation.rds"))
+```
+La table contenant les données de valorisation est composée de plus de 100 variables dont les noms peuvent être abstrait.
+Nous avons donc créé un dictionnaire expliquant ces variables. Il a été complété à la main sur Excel, la version complétée est disponible au chemin 
+~/valorisation_CARHYCE/Data/dictionnaire_variables_ope_complet.xlsx.
+
+```{r}
+#création d'un dictionnaire des variables étudiées
+# A faire une seule fois!!!
+# dictionnaire_variables_ope <- tibble(
+#   variable = names(valo_operation),
+#   description = ""
+# )
+# 
+# write_xlsx(
+#   dictionnaire_variables_ope,
+#   "../Output/dictionnaire_variables_ope.xlsx"
+# )
+```
+
+
+### b. Table contenant seulement la dernière opération pour chaque station.
+
+Dans le cadre de la valorisation des données, nous allons étudier seulement les dernières opérations réalisées sur nos stations. 
+On créé donc une table contenant seulement les dernieres opérations.
+
+```{r}
+last_ope <- valo_operation %>% 
+  mutate(
+      `Date réalisation` = base::as.Date(
+        `Date réalisation`)) %>%
+  group_by(`Code station`) %>% 
+  filter(`Date réalisation`== max(`Date réalisation`)) #pour chaque code station , garder la dernière opération
+
+#Télécharger la table
+saveRDS(last_ope,
+        here("Data/clean_data", "data_valo_last_ope.rds"))
+```
+
+### c. Table contenant les résultats d'IHC et de ses métriques pour la dernière opération de chaque station
+```{r}
+IHC_metriques <- last_ope %>% 
+  select(`Identifiant opération`,
+         `Code station`,
+         `Code du point de prélèvement`,
+         `Date réalisation`,
+         IHC,
+         `Classe IHC`,
+         GH, #Géométrie du lit
+         Dfor, #diversité des formes du lit
+         Dsub, #Diversité du substrat
+         Hab, # Diversité des habitats 
+         Rip, #couverture et qualité structurelle de la ripisylve
+         Art #artificialité des berges 
+         )
+
+#Télécharger la table
+saveRDS(IHC_metriques,
+        here("Data/clean_data", "IHC_metriques_last_ope.rds"))
+```
+
+
