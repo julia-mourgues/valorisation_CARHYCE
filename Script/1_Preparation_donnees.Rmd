@@ -59,12 +59,43 @@ library(here)
 library(data.table)
 library(readxl)
 library(writexl)
+library(sf)
 ```
 
 ## B. Chargement des données
 ```{r}
-#Chargement de la liste des stations suivies par la DR Normandie
-codes_stations_suivies <- readRDS("~/Git/qualite_CARHYCE/Data/clean_data/codes_stations_suivies.rds")
+#chargement de la table contenant la liste des stations avec leurs données géographiques
+stations <- st_read(here::here("Data/qgis", 
+                               "stations_CARHYCE.gpkg")) %>% 
+  mutate(
+    #modifier le numéro de département lorsqu'on a 28
+    SME_CD_DEPARTEMENT = case_when(
+       SME_CD_DEPARTEMENT=="28"~"27",
+       TRUE ~SME_CD_DEPARTEMENT
+      ),
+    #modifier le nom de département lorsqu'on a Eure-et-Loir
+    Libelle_departement = case_when(
+     Libelle_departement=="Eure-et-Loir"~"Eure",
+     TRUE ~Libelle_departement
+    ),
+    reseau= case_when(
+      reseau=="RCS + Ref" ~"RCS",
+      reseau=="RCS + RHP + Ref" ~"RCS",
+      reseau=="RCS + RHP + Ref + RRP" ~ "RCS + RRP",
+      reseau=="RCS + RHP" ~"RCS",
+      reseau=="RCS + REF" ~"RCS",
+      reseau=="REF + RRP"~"RRP",
+      reseau=="RCS + RHP + RRP"~"RCS + RRP",
+      reseau=="RHP"~"RCS + RRP", #cas de la sée a Tirepied, 2 points de prélèvement
+      TRUE ~ reseau
+    ),
+    #cas par cas
+    reseau=case_when(
+      Code_station_SANDRE=="03269438" ~"RCS", # See Rousse à Sourdeval
+      Code_station_SANDRE=="04123760" ~ "RCS", #Egrenne à Beauchene
+      TRUE ~reseau
+    ))
+
 
 # charger les données du bassin Seine-Normandie
 export_03 <- read_delim("../Data/export_03/Operations_2026-10-14.csv", 
@@ -79,6 +110,13 @@ export_04 <- read_delim("../Data/export_04/Operations_2026-10-14.csv",
                         escape_double = FALSE, 
                         trim_ws = TRUE,
                         col_types = cols(.default = col_character()))
+
+#Table contenant les rangs de strahler des cours d'eau associés aux stations
+load("~/Git/valorisation_CARHYCE/Data/qgis/stations_strahler.Rdata")
+stations_strahler <- stations_strahler %>% 
+  mutate(
+        Code_station_SANDRE   = substr(code_sta_pp, 1, 8),
+        code_pp_poissons = substr(code_sta_pp, 10, 12))
 ```
 
 
@@ -88,8 +126,31 @@ export_04 <- read_delim("../Data/export_04/Operations_2026-10-14.csv",
 ```{r}
 #Jointure des deux tables
 valo_operation <- bind_rows(export_03, export_04) %>% 
-  filter(`Code station` %in% codes_stations_suivies) %>% #garder les stations étudiées en Normandie
-  distinct() 
+  filter(`Code station` %in% stations$Code_station_SANDRE) %>% #garder les stations étudiées en Normandie
+  distinct() %>%
+  #jointure pour ajouter le code de dept, son nom et la localisation (geom)
+  left_join(
+    stations %>%
+      select(
+        Code_station_SANDRE,
+        SME_CD_DEPARTEMENT,
+        Libelle_departement,
+        reseau,
+        geom
+      ),
+    by = c("Code station" = "Code_station_SANDRE")
+  ) %>% 
+  left_join(stations_strahler %>% 
+              st_drop_geometry() %>% 
+               select(C_HYD_CDO,
+                      GIGE_Sthr,
+                      LARGEUR,
+                      Code_station_SANDRE),
+             by=c("Code station" = "Code_station_SANDRE")) %>% 
+  mutate(
+        GIGE_Sthr=case_when(
+          `Code station`=="03246000" ~"1", #ajout à la main après avoir vérifié sur QGIS
+          TRUE~GIGE_Sthr))
 
 #Télécharger les données en local
 saveRDS(valo_operation,
@@ -138,6 +199,8 @@ IHC_metriques <- last_ope %>%
   select(`Identifiant opération`,
          `Code station`,
          `Code du point de prélèvement`,
+         reseau,
+          GIGE_Sthr,
          `Date réalisation`,
          IHC,
          `Classe IHC`,

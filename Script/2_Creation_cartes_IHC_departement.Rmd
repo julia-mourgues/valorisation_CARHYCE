@@ -15,21 +15,6 @@ library(tidyverse)
 # 1. Chargement et préparation des données
 
 ```{r chargement_donnees}
-#chargement de la table contenant la liste des stations avec leurs données géographiques
-stations <- st_read(here::here("Data/qgis", 
-                               "stations_CARHYCE.gpkg")) %>% 
-  mutate(
-    #modifier le numéro de département lorsqu'on a 28
-    SME_CD_DEPARTEMENT = case_when(
-       SME_CD_DEPARTEMENT=="28"~"27",
-       TRUE ~SME_CD_DEPARTEMENT
-      ),
-    #modifier le nom de département lorsqu'on a Eure-et-Loir
-    Libelle_departement = case_when(
-     Libelle_departement=="Eure-et-Loir"~"Eure",
-     TRUE ~Libelle_departement
-    ))
-
 #table contenant les données d'IHC
 data_valo_operation <- readRDS(here::here("Data/clean_data", 
                                           "data_valo_last_ope.rds")) %>%
@@ -38,21 +23,14 @@ data_valo_operation <- readRDS(here::here("Data/clean_data",
     `Identifiant opération`,
     `Localisation station de mesure`,
     `Code station`,
+    reseau,
     `Code du point de prélèvement`,
     IHC,
-    `Classe IHC`
+    `Classe IHC`,
+    SME_CD_DEPARTEMENT,
+    Libelle_departement,
+    geom
   ) %>%
-  #jointure pour ajouter le code de dept, son nom et la localisation (geom)
-  left_join(
-    stations %>%
-      select(
-        Code_station_SANDRE,
-        SME_CD_DEPARTEMENT,
-        Libelle_departement,
-        geom
-      ),
-    by = c("Code station" = "Code_station_SANDRE")
-  ) %>% 
   #transformer la variable `Classe IHC` en facteur et ordonner les niveau
   mutate(`Classe IHC` = factor(
     `Classe IHC`,
@@ -167,15 +145,7 @@ creer_carte_departement <- function(dept){
       colour = "lightblue",
       linewidth = 0.5
     ) +
-    #ajouter les points des stations, dont le mise en forme dépend de la classe IHC
-    ggplot2::geom_sf(
-      data = data_dept,
-      aes(fill= `Classe IHC`), #couleur selon valeur IHC
-      shape=21,
-      size = 4.5
-    ) +
-    ggplot2::scale_fill_manual(values = palette_col)+ #associer la palette de couleurs
-    #ajouter le label des cours d'eau
+        #ajouter le label des cours d'eau
     ggplot2::geom_sf_text(
       data = CE_CARHYCE,
       aes(label = TOPONYME),
@@ -183,6 +153,30 @@ creer_carte_departement <- function(dept){
       size = 1.7,
       fontface = "bold.italic"
     )+
+    #ajouter les points des stations, dont le mise en forme dépend de la classe IHC
+    ggplot2::geom_sf(
+      data = data_dept,
+      aes(fill= `Classe IHC`,
+          shape= reseau), #couleur selon valeur IHC
+      size = 4.5
+    ) +
+    ggplot2::scale_fill_manual(values = palette_col)+ #associer la palette de couleurs
+     scale_shape_manual(
+      values = c(
+        "RRP" = 21,
+        "RCS" = 22,
+        "RCS + RRP" = 24
+      ))+
+    guides(
+      fill = guide_legend(
+        override.aes = list(
+          shape = 21,
+          colour = "black",
+          size = 6
+        )),
+      shape = guide_legend(order = 2)
+    )+
+
     #ajouter le label des stations
     ggrepel::geom_label_repel(
       data = stations_labels,
@@ -192,7 +186,7 @@ creer_carte_departement <- function(dept){
         label = stringr::str_wrap(Localisation.station.de.mesure, 
                                   width = 27) #permet de maitriser les retours à la ligne
       ),
-      size = 1.2,
+      size = 1.3,
       color = "black",
       fill = scales::alpha("white", 0.7), #fond blanc dans les étiquettes
       label.size = 0.3,
@@ -229,18 +223,19 @@ creer_carte_departement <- function(dept){
                       nom_dept, 
                       " - ", 
                       dept),
-       caption="L'indicateur Hydromorphologique Carhyce (IHC) permet d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE. Il varie entre 0 et 1, où 0 correspond à un faible écart aux conditions de référence.",
+       caption="L'indicateur Hydromorphologique Carhyce (IHC) permet d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE. Il varie entre 0 et 1, où 0 correspond à l'état de référence et 1 à un état dégradé, très éloigné de l'état de référence.",
        x="",
        y="",
-       fill="Ecart à la référence")+
+       fill="Ecart à la référence",
+       shape="Réseau")+
     theme_bw()+
     theme(plot.title=ggtext::element_textbox_simple(size=11, 
                                                     face="bold",
                                                     margin=margin(b=5,t=5)),
           plot.caption=ggtext::element_textbox_simple(size=9,
                                                        margin=margin(b=5,t=0)),
-          legend.title=element_text(size=9, face="bold"),
-          legend.text=element_text(size=7),
+          legend.title=element_text(size=10, face="bold"),
+          legend.text=element_text(size=9),
           legend.background = element_blank(),
           legend.box.background = element_blank(),
           legend.key = element_blank(),
