@@ -198,8 +198,14 @@ saveRDS(last_ope,
 IHC_metriques <- last_ope %>% 
   select(`Identifiant opération`,
          `Code station`,
+         `Localisation station de mesure`, 
          `Code du point de prélèvement`,
+         SME_CD_DEPARTEMENT,
+         Libelle_departement,
+         geom,
          reseau,
+         `Modèle référence IMG`,
+         `Station référence modèle`,
           GIGE_Sthr,
          `Date réalisation`,
          IHC,
@@ -217,4 +223,33 @@ saveRDS(IHC_metriques,
         here("Data/clean_data", "IHC_metriques_last_ope.rds"))
 ```
 
+
+### d. Table contenant les résultats d'IMG et de ses métriques pour la dernière opération de chaque station
+```{r}
+IMG_metriques <- last_ope %>% 
+  select(`Identifiant opération`,
+         `Code station`,
+         `Localisation station de mesure`, 
+         `Code du point de prélèvement`,
+         SME_CD_DEPARTEMENT,
+         Libelle_departement,
+         geom,
+         reseau,
+         `Modèle référence IMG`,
+         `Station référence modèle`,
+          GIGE_Sthr,
+         `Date réalisation`,
+         IMG,
+         `Classe écart IMG`,
+         `Surface mouillée Qb (m2)`, #Surface mouillée à plein bord
+         `Largeur mouillée Qb (m)`, #Largeur mouillée à plein bord
+         `Profondeur maximum Qb (m)`, #Profondeur maximum à plein bord
+         `Rapport largeur/Profondeur Qb`, # Rapport L/P à plein bord 
+         `Profondeur moyenne des mouilles (m)`
+         )
+
+#Télécharger la table
+saveRDS(IMG_metriques,
+        here("Data/clean_data", "IMG_metriques_last_ope.rds"))
+```
 
