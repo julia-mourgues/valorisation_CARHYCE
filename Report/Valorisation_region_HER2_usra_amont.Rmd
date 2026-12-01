@@ -1,0 +1,2173 @@
+---
+title: "Bilan des données CARHYCE de la région Normandie"
+output:
+  word_document:
+    reference_docx: css/ofb_theme_word.docx
+
+params:
+  author: "Auteurs : MOURGUES Julia, BOUCHET Léa, RIVIERE Camille, RICHARD Benoit" 
+  service: "Direction Régionale Normandie"
+  structure: "Office Français de la biodiversité"
+---
+
+::: {custom-style="structure"}
+`r params$service`, `r params$structure`
+:::
+
+::: {custom-style="Author"}
+`r params$author`
+:::
+
+
+::: {custom-style="Date"}
+`r format(Sys.time(), '%d %B %Y')`  
+:::
+
+\newpage
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, 
+                      warning = FALSE,
+                      message = FALSE)
+```
+
+```{r chargement_packages, warning=FALSE, message=FALSE}
+library(tidyverse)
+library(readr)
+library(here)
+library(data.table)
+library(readxl)
+library(writexl)
+library(sf)
+library(tmap)
+library(maptiles)
+library(tidyterra)
+library(flextable)
+library(png)
+library(cowplot)
+library(ggtern)
+```
+
+
+```{r chargement_fonctions,echo = FALSE,warning = FALSE,message = FALSE }
+#charger l'ensemble des fichiers .R du dossier contenant les fonctions
+fichiers_R <- list.files(
+  here::here("R/figures_valorisation"),
+  pattern = "\\.R$",
+  full.names = TRUE
+)
+
+invisible(lapply(fichiers_R, source))
+```
+
+# Introduction
+
+Ce document présente le bilan des données **CARHYCE** de la région **Normandie**. Il s'appuie sur les données issues de l'IED CARHYCE (https://analytics.huma-num.fr/ied_carhyce/) en date du `r format(Sys.time(), '%d %B %Y')`.
+
+L'objectif est de faire un état des lieux des données CARHYCE disponibles en Normandie et de synthétiser les résultats des évaluations réalisées sur les stations suivies. 
+
+Le rapport est structuré en deux parties. La première présente un bilan régional des résultats de l'Indicateur hydromorphologique CARHYCE (IHC) et de l'Indice Indice morphologique global (IMG). La seconde partie est consacrée à une analyse à l'échelle des hydro-éco-régions de niveau 2 (HER2). Elle présente les données CARHYCE disponibles au sein de chaque HER2, les principales pressions exercées sur les territoires ainsi que le détail des métriques composant l'IHC.
+
+
+# Méthode
+
+Les analyses ont été réalisées à partir du logiciel R version 4.5.2 (2025-10-31), utilisé via l’interface de développement intégrée RStudio 2026.01.0.
+
+Deux sources de données complémentaires à l'IED CARHYCE ont été mobilisées dans le cadre de cette étude. 
+
+Les données Corine Land Cover (CLC) 2018 ont été utilisées afin de caractériser l'occupation du sol autour des stations suivies, en s’intéressant aux classes de niveau 2. Pour chaque station, les données CLC ont été extraites au sein d'un tampon de 2.5 km de rayon afin de décrire l'environnement terrestre proche des stations étudiées 
+
+Les données PRHYMO 2024 ont été utilisées pour caractériser les pressions s'exerçant sur les Hydro-éco-régions de niveau 2. A l'échelle des tronçons hydrographiques, ces données fournissent des indicateurs relatifs aux probabilités d'altération des trois composantes majeures du fonctionnement hydromorphologique des cours d'eau : l'hydrologie, la morphologie et la continuité écologique.
+
+Les informations issues de PRHYMO ont été associées aux stations par jointure spatiale avec l’USRA la plus proche. Afin de tenir compte du fait que certaines stations sont situées en amont de l’USRA associée, les valeurs des indicateurs ont été calculées comme la moyenne entre les données de cette USRA et celles de l’USRA immédiatement en amont. Cette méthode permet d’obtenir des indicateurs de pression ainsi que des probabilités d’altération plus représentatifs des conditions hydromorphologiques susceptibles d’influencer chaque station.
+
+\newpage
+# Informations générales sur les suivis CARHYCE en Normandie
+
+
+Les stations étudiées en Normandie se situent sur les bassins Seine-Normandie et Loire-Bretagne, et sont divisées en 2 hydro-éco-régions de niveau 1 (HER1) : « `r n_sta_HER1[["Nom HER ou DROM dominant"]][1]` » (`r n_sta_HER1[["n_station"]][1]` stations) et « `r n_sta_HER1[["Nom HER ou DROM dominant"]][2]` » (`r n_sta_HER1[["n_station"]][2]` stations).
+
+```{r map_HER1, message=FALSE, warning=FALSE}
+#générer la carte présentant la localisation des stations, avec HER1 en fond de carte
+carte_HER1 <- carte_sta_HER1(data=data_valo_operation,
+                           data_departements = dept_normandie,
+                           data_HER1= HER1,
+                           data_background= background,
+                           data_CE = cours_eau)
+```
+
+```{r print_map_HER1, fig.width=11, fig.height = 5.5, dpi=300}
+#afficher la carte
+carte_HER1
+```
+
+::: {custom-style="TitresFigures"}
+Figure 1 : Localisation des stations suivies en Normandie dans le cadre des protocoles CARHYCE, en distinguant les hydro-éco-régions de niveau 1 (HER1).
+:::
+   
+Depuis 2009, **`r resume_region_total$n_station` stations** ont été suivies en Normandie, réparties sur 
+**`r resume_region_total$n_departement` départements** : 
+
+- `r n_sta_dept[["Libelle_departement"]][1]` (`r n_sta_dept[["n_station"]][1]` stations) ;
+- `r n_sta_dept[["Libelle_departement"]][2]` (`r n_sta_dept[["n_station"]][2]` stations) ;
+- `r n_sta_dept[["Libelle_departement"]][3]` (`r n_sta_dept[["n_station"]][3]` stations) ;
+- `r n_sta_dept[["Libelle_departement"]][4]` (`r n_sta_dept[["n_station"]][4]` stations) ;
+- `r n_sta_dept[["Libelle_departement"]][5]` (`r n_sta_dept[["n_station"]][5]` stations).
+
+\newpage
+Au total, **`r resume_region_total$n_CE` cours d'eau** ont été prospectés, avec des rangs de Strahler allant de 1 à 5. La distribution des stations parmi les rangs de Strahler est présentée en **Figure 2**.
+
+```{r graph_sta_strahler, fig.width=4, fig.height = 1.5, dpi=200}
+#barplot présentant le nombre de station par rang de strahler
+graph_sta_strahler <- graph_rang_str_region(data= sta_strahler)
+graph_sta_strahler
+```
+
+::: {custom-style="TitresFigures"}
+Figure 2 : Nombre de stations par rang de Strahler.
+Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 2004 à partir de la BD Carthage. Nous avons utilisé la variable `STRA_CORR`, qui est le rang de Strahler corrigé pour une homogénéisation nationale. 
+:::
+
+Depuis la mise en place du protocole CARHYCE, **`r resume_region_total$n_ope` opérations** ont été effectuées en Normandie, et **`r resume_region_total$n_protocole` versions de protocoles** ont été appliquées :  
+
+- Version `r n_ope_protocole[["Version protocole"]][1]` (`r n_ope_protocole[["n_ope"]][1]` opérations) ;
+- Version `r n_ope_protocole[["Version protocole"]][2]` (`r n_ope_protocole[["n_ope"]][2]` opérations) ;
+- Version `r n_ope_protocole[["Version protocole"]][3]` (`r n_ope_protocole[["n_ope"]][3]` opérations).
+  
+
+```{r graph_ope_annee, fig.width=5, fig.height = 2, dpi=200}
+#barplot présentant le nombre d'opérations par années
+ope_annee <- graph_ope_annee(data = resume_region_annee)
+ope_annee
+```
+
+::: {custom-style="TitresFigures"}
+Figure 3 : Nombre d'opérations réalisées par année.
+:::
+
+
+Etant donné l'évolution du protocole CARHYCE depuis sa mise en place, il n'est pas possible d'étudier l'évolution temporelle des métriques et indices hydromorphologiques. En effet, il y a eu des changements importants entre les versions *2009-2016*  et *2017*, notamment concernant la prise des mesures « Largeur Plein Bord », « Pente », « Longueur station » ainsi que pour la réalisation des transects situés sous des ponts.  
+  
+Ainsi dans les prochaines analyses nous travaillerons seulement sur les résultats de la dernière opération de chaque station.
+
+# Etude à l'échelle de la région
+
+## a. Indicateur hydromorphologique CARHYCE (IHC)
+
+L'IHC est un indicateur multiparamétrique permettant d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE.  
+  
+Il prend en compte les métriques suivantes :  
+
+- Géométrie du lit (GH, correspond à l'Indicateur Morphologique Global) ;
+- Diversité des formes (Dfor, évalue la diversité des faciès d'écoulement) ;
+- Diversité du substrat (Dsub, prend en compte la mobilité potentielle du substrat des radiers et le taux de fines observé à l'échelle de la station ) ;
+- Présence d'habitats caractéristiques (Hab, prend en compte l'indice de diversité des habitats caractéristiques et leur indice d'occupation) ;
+- Ripisylve (Rip, considérée à patir du score ripisylve et de la naturalité de la végétation) ;
+- Artificialité des berges (Art, évaluée à partir des relevés de matériaux des berges notés à l'échelle de chaque tansect).  
+  
+Une note est associée à chaque métrique puis ces notes sont additionnées de la façon suivante :   
+**(GH + Dfor + Dsub + Hab + Rip + Art) / Note maximale**   
+  
+
+L'IHC prend une valeur entre 0 et 1 et synthétise l'écart aux conditions de référence pour les 6 métriques. Les références sont établies à l'échelle des hydro-éco-régions de niveau 1. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort »
+
+
+### 1- Distribution des notes IHC en Normandie
+
+
+Notre bilan porte sur `r resume_region_total$n_station` stations et `r na_IHC$n_valeurs` valeurs d'IHC. 
+
+```{r}
+amplitude_region <- data_valo_last_ope %>% 
+  select(
+    `Identifiant opération`,
+    `Localisation station de mesure`,
+    `Code station`,
+    reseau,
+    `Code du point de prélèvement`,
+    `Date réalisation`  ) %>%
+  distinct() %>% 
+  mutate(
+    annee = year(`Date réalisation`)
+  ) %>%
+  summarise(
+    annee_min = min(annee, na.rm=TRUE),
+    annee_max= max(annee, na.r=TRUE),
+    .groups = "drop"
+  )
+```
+
+Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_region[["annee_min"]]` et `r amplitude_region[["annee_max"]]`.
+Le tableau 2 présente le nombre de stations par classes d'écart IHC.
+
+::: {custom-style="TitreTableaux"}
+Tableau 1 : Nombre de stations par classe de notes d'écart IHC.
+:::
+
+```{r table_n_sta_note_IHC}
+table_n_sta_note_IHC <- mef_n_sta_note(data = n_sta_note_IHC,
+                                       palette= palette_ecart_IHC,
+                                       lib_note= "Note IHC")
+table_n_sta_note_IHC
+```
+
+
+La **figure 4** présente la répartition des notes d'écart IHC pour les stations utilisées ou non comme références dans les modèles.
+Parmi les stations étudiées, `r stat_IHC_region$n_value[stat_IHC_region$Station_ref_lib == "ref_modele"]` stations sont utilisées comme références dans les modèles et `r stat_IHC_region$n_value[stat_IHC_region$Station_ref_lib == "non_ref_modele"]` ne le sont pas.
+
+
+```{r distrib_IHC, fig.width=6, fig.height = 2.2, dpi=200}
+distrib_IHC<-graph_distrib_indices_total(data = data_valo_last_ope,
+                                     table_stat_region=stat_IHC_region,
+                                     table_bornes= bornes_IHC,
+                                     var_indice = "IHC",
+                                     lib_axe_y="Note d'écart IHC")
+distrib_IHC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 4 : Répartition des notes d'écart IHC pour les stations utilisées ou non comme références dans les modèles.
+:::
+
+Pour les stations utilisées comme références dans les modèles, la note IHC médiane est de `r stat_IHC_region$med[stat_IHC_region$Station_ref_lib == "ref_modele"]`, indiquant que 50% de ces stations s’écartent faiblement des références. Pour les stations qui ne sont pas utilisées comme références dans les modèles, la note IHC médiane est de `r stat_IHC_region$med[stat_IHC_region$Station_ref_lib == "non_ref_modele"]`, elle est plus élevée mais indique aussi que 50% de ces stations s’écartent faiblement des références.
+
+Cependant comme nous l'avons dit précédemment, les modèles de référence sont faits par hydro-éco-région de niveau 1 (HER1). Il est donc pertinent d'étudier également la répartition des notes en distinguant les HER1.
+
+
+```{r distrib_IHC_HER_reseaux, fig.width = 7.5, fig.height=2.8, dpi=300}
+distrib_IHC_HER_reseaux <- graph_distrib_indices_reseaux_HER1(data= valo_last_ope_IHC_long,
+                                                 table_stat_reseau_HER= stat_IHC_HER1_reseaux,
+                                                 var_indice= "IHC",
+                                                 table_bornes = bornes_IHC,
+                                                 lib_axe_y = "Note d'écart IHC")
+distrib_IHC_HER_reseaux
+```
+
+::: {custom-style="TitresFigures"}
+Figure 5 : Répartition, par HER 1, des notes d'écart IHC pour les stations utilisées ou non comme références dans les modèles et comparaison avec les stations du réseau RRP. Le terme « non_ref_modele » correspond aux stations non utilisées comme références dans les modèles, « ref_modele » désigne les stations utilisées comme références dans les modèles, et « RRP » correspond aux stations du Réseau de Référence Pérenne. 
+:::
+
+
+La **figure 5** présente, par HER 1, la répartition des notes d'écart IHC pour les stations utilisées ou non comme références dans les modèles et permet  d'y comparer les valeurs des stations du Réseau de Référence Pérenne (RRP).
+
+Dans l'hydro-éco-région **« ARMORICAIN »**, les distributions des notes d'écart IHC des stations utilisées et non utilisées comme référence dans les modèles sont proches. La médiane est légèrement plus élevée pour les stations utilisées comme références (médiane ref_modele= `r stat_IHC_HER1_reseaux$med[stat_IHC_HER1_reseaux$val_Appartenance == "ref_modele" &  stat_IHC_HER1_reseaux$"Modèle référence IMG" == "ARMORICAIN"]`, médiane non_ref_modele= `r stat_IHC_HER1_reseaux$med[stat_IHC_HER1_reseaux$val_Appartenance == "non_ref_modele" &  stat_IHC_HER1_reseaux$"Modèle référence IMG" == "ARMORICAIN"]`). Les deux groupes présentent globalement un **« Écart faible »** aux notes de référence de l'HER 1.
+
+
+Dans l'hydro-éco-région **« TABLES CALCAIRES »**, la différence entre les distributions des notes d'écart IHC des stations utilisées et non utilisées comme références dans les modèles est plus marquée. La médiane est plus faible pour les stations utilisées comme références (ref_modele= `r stat_IHC_HER1_reseaux$med[stat_IHC_HER1_reseaux$val_Appartenance == "ref_modele" &  stat_IHC_HER1_reseaux$"Modèle référence IMG" == "TABLES CALCAIRES"]` contre non_ref_modele= `r stat_IHC_HER1_reseaux$med[stat_IHC_HER1_reseaux$val_Appartenance == "non_ref_modele" &  stat_IHC_HER1_reseaux$"Modèle référence IMG" == "TABLES CALCAIRES"]`). Les stations utilisées comme références présentent en moyenne un **« Écart faible »** aux notes de références de l'HER1, tandis que les stations non utilisées comme références se situent à la limite entre les classes **« Écart faible »** et **« Écart moyen »**. 
+Néanmoins, seuls trois sites sont utilisés comme références, contre trente-cinq site non référents. On ne peut donc pas conclure à une différence significative entre les deux groupes.
+
+Concernant la distribution des stations du réseau **RRP**, pour les deux hydro-éco-région la distribution de ce groupe semble plus proche des stations non utilisées comme références dans les modèles.
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 2 : Statistiques sur les notes d'écart IHC, en comparant les résultats des stations RRP à ceux des stations utilisées et non utilisées comme références dans les modèles.
+:::
+
+```{r table_stat_IHC_HER1_reseaux}
+table_stat_IHC_HER1_reseaux <- mef_stat_HER1_reseaux(stat_IHC_HER1_reseaux)
+table_stat_IHC_HER1_reseaux
+```
+
+
+### 2- Répartition spatiale des notes IHC
+
+```{r map_IHC, results='hide'}
+carte_IHC <- creer_carte_indice(data_valo = data_valo_last_ope,
+                                var_indice= "IHC",
+                                var_classe_indice= "Classe IHC",
+                                lib_classe= "Classe d'écart IHC",
+                                data_departement= dept_normandie)
+```
+
+```{r print_map_IHC, fig.width=11, fig.height = 5, dpi=400}
+carte_IHC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 6 : Localisation des stations CARHYCE et visualisation de leur classe d'écart à la note IHC.
+:::
+
+La **figure 6** permet de constater qu'à l'échelle de la région, les 4 classes d'écart à l'IHC allant de "Très faible " à "Fort" sont représentées.
+
+Concernant les stations pour lesquelles l'IHC s'écarte fortement des valeurs de référence, nous en avons 3 :
+
+- 1 station RRP : 
+  - **Le Ruisseau de la Grande Vallée à Vauville 2** dans la Manche,
+- 2 stations RCS : 
+  - **La Mue à Reviers 1** dans le Calvados ;
+  - **Le Rouloir à Conches-en-Ouche 2** dans l'Eure.
+
+
+## b. Indice morphologique global (IMG)
+
+L'IMG permet de mesurer le degré d'altération de la géométrie d'un cours d'eau au niveau d'une station CARHYCE, en synthétisant les données de géométrie hydraulique au regard d'une situation de référence. Ces références sont établies à l'échelle des hydro-éco-régions de niveau 1. 
+
+L'IMG est composé des 6 métriques suivantes :  
+
+- Le rapport largeur/profondeur de plein bord ;
+- La largeur à plein bord ;
+- La surface mouillée à plein bord ;
+- La pente de la ligne d'eau ;
+- La profondeur maximale à plein bord ;
+- La profondeur des mouilles.
+
+La valeur de l'IMG correspond à la somme des écarts à la référence pour chaque métrique. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort ».
+
+### 1- Distribution des notes IMG en Normandie
+
+
+Notre bilan porte sur `r resume_region_total$n_station` stations et `r na_IMG$n_valeurs` valeurs d'IMG. 
+Le **tableau 3** présente le nombre de stations par classes d'écart IHC.
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 3 : Nombre de stations par classe de notes d'écart IMG.
+:::
+
+```{r table_n_sta_note_IMG}
+table_n_sta_note <- mef_n_sta_note(data = n_sta_note_IMG,
+                                   palette= palette_ecart_IMG,
+                                   lib_note= "Note IMG")
+table_n_sta_note
+```
+
+
+La figure ci-dessous présente, par hydro-éco-région de niveau 1, la répartition des notes d'écart IMG pour les stations utilisées ou non comme références dans les modèles.
+
+
+```{r distrib_IMG_HER_reseaux, fig.width = 7.5, fig.height=3, dpi=300}
+distrib_IMG_HER_reseaux <- graph_distrib_indices_reseaux_HER1(
+  data= valo_last_ope_IMG_long,
+  table_stat_reseau_HER= stat_IMG_HER1_reseaux,
+  var_indice= "IMG",
+  table_bornes = bornes_IMG,
+  lib_axe_y = "Note d'écart IMG")
+distrib_IMG_HER_reseaux
+```
+
+::: {custom-style="TitresFigures"}
+Figure 7 : Répartition, par HER 1, des notes d'écart IMG pour les stations utilisées ou non comme références dans les modèles et comparaison avec les stations du réseau RRP. Le terme "non_ref_modele" correspond aux stations non utilisées comme références dans les modèles, "ref_modele" désigne les stations utilisées comme références dans les modèles, et "RRP" correspond aux stations du Réseau de Référence Pérenne.
+:::
+
+Dans l'hydro-éco-région **« ARMORICAIN »**, la médiane des notes IMG des stations utilisées comme références est très proche de celle des stations non utilisées comme références (ref_modele= `r stat_IMG_HER1_reseaux$med[stat_IMG_HER1_reseaux$val_Appartenance == "ref_modele" &  stat_IMG_HER1_reseaux$"Modèle référence IMG" == "ARMORICAIN"]` et non_ref_modele= `r stat_IMG_HER1_reseaux$med[stat_IMG_HER1_reseaux$val_Appartenance == "non_ref_modele" &  stat_IMG_HER1_reseaux$"Modèle référence IMG" == "ARMORICAIN"]`), tandis que lorsqu'on s'intéresse aux moyennes, la valeur la plus élevée est obtenue pour les stations non utilisées comme référence dans les modèles (non_ref_modele= `r stat_IMG_HER1_reseaux$mean[stat_IMG_HER1_reseaux$val_Appartenance == "non_ref_modele" &  stat_IMG_HER1_reseaux$"Modèle référence IMG" == "ARMORICAIN"]` contre ref_modele= `r stat_IMG_HER1_reseaux$mean[stat_IMG_HER1_reseaux$val_Appartenance == "ref_modele" &  stat_IMG_HER1_reseaux$"Modèle référence IMG" == "ARMORICAIN"]`). On observe une dispersion plus importante au sein des valeurs des stations non utilisées comme références.
+
+
+Dans l'hydro-éco-région **« TABLES CALCAIRES »**, les stations utilisées comme référence dans les modèles présentent les valeurs de médiane et de moyenne les plus faibles (médiane= `r stat_IHC_HER1_reseaux$med[stat_IHC_HER1_reseaux$val_Appartenance == "ref_modele" &  stat_IHC_HER1_reseaux$"Modèle référence IMG" == "TABLES CALCAIRES"]`, moyenne= `r stat_IHC_HER1_reseaux$mean[stat_IHC_HER1_reseaux$val_Appartenance == "ref_modele" &  stat_IHC_HER1_reseaux$"Modèle référence IMG" == "TABLES CALCAIRES"]`). Cependant, seuls trois sites sont utilisés comme références, contre trente-neuf sites non référents. On ne peut donc pas conclure à une différence significative entre les deux groupes. Globalement, les stations présentent des écarts aux conditions de références faibles à très faibles. Néanmoins, la dispersion des valeurs reste importante, avec des stations réparties dans l'ensemble des classes d'écart, de **"Ecart très faible"** à **"Ecart très fort"**.  
+
+::: {custom-style="TitreTableaux"}
+Tableau 4 : Statistiques sur les notes d'écart IMG, par HER1, en comparant les résultats des stations RRP à ceux des stations utilisées et non utilisées comme références dans les modèles.
+:::
+
+```{r table_stat_IMG_HER_reseaux}
+table_stat_IMG_HER_reseaux <- mef_stat_HER1_reseaux(data=stat_IMG_HER1_reseaux)
+table_stat_IMG_HER_reseaux
+```
+
+### 2- Répartition spatiale des notes IMG
+```{r map_IMG, results='hide'}
+carte_IMG <- creer_carte_indice(data_valo = data_valo_last_ope,
+                                var_indice= "IMG",
+                                var_classe_indice= "Classe écart IMG",
+                                lib_classe= "Classe d'écart IMG",
+                                data_departement= dept_normandie)
+```
+
+```{r print_map_IMG, fig.width=11, fig.height = 5, dpi=400}
+carte_IMG
+```
+
+::: {custom-style="TitresFigures"}
+Figure 8 : Localisation des stations CARHYCE et visualisation de leur classe d'écart à la note IMG.
+:::
+
+La **figure 8** permet de constater qu'à l'échelle de la région, les 5 classes d'écart à l'IMG sont représentées.
+La répartition spatiale des notes IMG est différente de celle des notes IHC. Une station présentant un fort écart par rapport aux références pour l'IHC peut présenter un faible écart par rapport aux références au regard de l'IMG. 
+
+\newpage
+# Etude à l'échelle des hydro-éco-régions de niveau 2
+
+Bien que les modèles de référence aient été établis à l'échelle des HER1, les cours d'eau normands présentent des caractéristiques hydromorphologiques contrastées entre les différentes hydro-éco-régions de niveau 2 (HER2). 
+Afin d'affiner l'interprétation des données CARHYCE et de mieux prendre en compte cette variabilité, une seconde analyse a été menée en distinguant les HER2.
+
+Comme le montre la **figure 9**, les stations CARHYCE étudiées en Normandie appartiennent à `r nombre_HER2$n_HER2` HER2 différentes et sont réparties de manière inégale :
+
+- HER 2 -`r table_noms_HER2[["CdHER2"]][1]` `r table_noms_HER2[["NomHER2"]][1]` (`r table_noms_HER2[["n_station"]][1]` stations) ;
+- HER 2 -`r table_noms_HER2[["CdHER2"]][2]` `r table_noms_HER2[["NomHER2"]][2]` (`r table_noms_HER2[["n_station"]][2]` stations) ;
+- HER 2 -`r table_noms_HER2[["CdHER2"]][3]` `r table_noms_HER2[["NomHER2"]][3]` (`r table_noms_HER2[["n_station"]][3]` stations) ;
+- HER 2 -`r table_noms_HER2[["CdHER2"]][4]` `r table_noms_HER2[["NomHER2"]][4]` (`r table_noms_HER2[["n_station"]][4]` stations) ;
+- HER 2 -`r table_noms_HER2[["CdHER2"]][5]` `r table_noms_HER2[["NomHER2"]][5]` (`r table_noms_HER2[["n_station"]][5]` stations) ;
+- HER 2 -`r table_noms_HER2[["CdHER2"]][6]` `r table_noms_HER2[["NomHER2"]][6]` (`r table_noms_HER2[["n_station"]][6]` stations) ;
+- HER 2 -`r table_noms_HER2[["CdHER2"]][7]` `r table_noms_HER2[["NomHER2"]][7]` (`r table_noms_HER2[["n_station"]][7]` stations).
+
+<br>
+
+```{r map_HER2, results='hide'}
+carte_HER2 <- carte_sta_HER2( 
+  data = data_valo_operation,
+  data_departements = dept_normandie,
+  data_HER2= HER2,
+  data_background= background,
+  data_CE = cours_eau)
+```
+
+```{r print_map_HER2, fig.width=11, fig.height = 5, dpi=300}
+carte_HER2
+```
+
+::: {custom-style="TitresFigures"}
+Figure 9 : Localisation des stations suivies en Normandie dans le cadre des protocoles CARHYCE, en distinguant les hydro-éco-régions de niveau 2 (HER2).
+:::
+
+Après avoir pris en compte les caractéristiques des hydro-éco-régions de niveau 2, nous avons décidé de rassembler les HER 2 suivantes :
+ 
+- HER 2 - 37 « Cotentin-est » et HER 2 - 30 « Pays de Caen », sous le nom **« Nord Manche-Calvados »** ;
+- HER 2 - 38 « TC-aureole cretacé » et HER 2 - 57 « TC-Haute Normandie Picardie », sous le nom **« TC-Eure-Seine Maritime »**.
+
+```{r}
+stat_stations_HER2_modif <- data_valo_HER2_modif %>% 
+    dplyr::ungroup() %>% 
+    dplyr::group_by(
+      NomHER2_modif) %>% 
+    dplyr::summarise(
+      n_station = dplyr::n_distinct(`Code station`),
+      .groups = "drop") %>% 
+    dplyr::ungroup() 
+
+stat_stations_HER2_modif_reseau <- data_valo_HER2_modif %>% 
+    dplyr::ungroup() %>% 
+    #grouper par type de station et par HER1
+    dplyr::group_by(
+      Station_ref_lib,
+      NomHER2_modif) %>% 
+    dplyr::summarise(
+      n_station = dplyr::n_distinct(`Code station`),
+      .groups = "drop") %>% #nombre de valeurs prises en compte
+    dplyr::ungroup() 
+```
+
+## a. HER2-55 : « Massif Armoricain-nord est »
+
+### 1- Présentation de l'HER2
+
+
+```{r carte_HER2_55_modif, fig.width=11, fig.height = 5, dpi=400}
+carte <- creer_carte_HER2_modif (data = data_valo_HER2_modif,
+                                 table_HER2_regroup = HER2_regroup,
+                                 nom_HER2 = "MA-nord est")
+
+carte
+```
+
+::: {custom-style="TitresFigures"}
+Figure 10 : Périmètre de l'HER2-55 : « Massif Armoricain-nord est » et localisation des stations étudiées.
+:::
+
+
+L'HER2-55 : « Massif Armoricain-nord est » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "MA-nord est"]` stations, dont `r stat_stations_HER2_modif_reseau$n_station[stat_stations_HER2_modif_reseau$NomHER2_modif == "MA-nord est" &  stat_stations_HER2_modif_reseau$"Station_ref_lib" == "ref_modele"]` sont utilisées comme références dans les modèles.
+
+
+```{r str_55, fig.width=10, fig.height = 2.5, dpi=200}
+graph_str_55 <- graph_rang_str_HER2(
+  data=sta_strahler_HER2,
+  Nom_HER2 = "MA-nord est"
+)
+
+graph_long_55 <- graph_longueur_TGH(
+  data=CARHYCE_usra_amont_pressions,
+  Nom_HER2 = "MA-nord est"
+)
+
+patchwork::wrap_plots(graph_str_55, 
+           graph_long_55,
+           ncol=2)
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 11 : Nombre de stations par rang de Strahler et distribution des longueurs des tronçons associés aux stations étudiés (USRA + USRA amont) pour l'HER2-55 : « Massif Armoricain-nord est ». 
+Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 2004 à partir de la BD Carthage. Nous avons utilisé la variable `STRA_CORR`, qui est le rang de Strahler corrigé pour une homogénéisation nationale. 
+:::
+
+Les stations sont situées sur des cours d'eau dont les rangs de Strahler sont compris entre 1 et 5, bien que la majorité correspondent aux rangs 1 et 2.
+
+
+#### Occupation du sol
+
+
+```{r graph_55_CLC, fig.width = 7.5, fig.height=3, dpi=300}
+graph_CLC_55 <- graph_CLC(data=stations_CLC,
+                          nom_HER2 ="MA-nord est" )
+
+graph_CLC_55
+```
+
+
+
+::: {custom-style="TitresFigures"}
+Figure 12 : Proportion des surfaces occupées par les différentes classes d'occupation du sol de niveau 2 autour des 29 stations de l'HER2-55 : « Massif Armoricain-nord est ».
+:::
+
+D’après la **figure 12**, l'occupation du sol autour des stations de l'HER2-55 : « Massif Armoricain-nord est » est largement dominée par les espaces agricoles (86% de la surface totale), principalement constitués de prairies (48.9%), de terres arables (19.8%) et de zones agricoles hétérogènes (17.4%). Les espaces forestiers occupent une place secondaire (7.9%), tandis que les surfaces artificialisées sont très peu présentes (moins de 4% de la surface totale), témoignant d'une faible urbanisation autour des stations. 
+
+
+#### Pressions et probabilités d'altération
+
+Les résultats ci-dessous caractérisent uniquement les contextes environnementaux associés aux stations étudiées et non l'ensemble de l'HER2-55 : « Massif Armoricain-nord est ».
+
+Les USRA associées aux stations de l’HER2-55 : « Massif Armoricain-nord est » se situent dans des contextes majoritairement agricoles, avec des taux d’agriculture intensive dans les bassins versants généralement compris entre 20 et 45% (**Figure 13**). Le taux de boisement à 10m est majoritairement compris entre 25 et 60%, traduisant des ripisylves bien développées autour des stations. Les taux de boisement à 60 m sont plus faibles, compris principalement entre 10 et 45%, ce qui indique que les boisements sont davantage localisés proches des cours d’eau plutôt que dans le paysage environnant. Ces résultats sont cohérents avec l’analyse des données Corine Land Cover.
+
+```{r graph_pressions_55, fig.width=13, fig.height = 9.5, dpi=300}
+histo_55 <- graph_pression(data=CARHYCE_usra_amont_pressions,
+                           nom_HER2 = "MA-nord est" )
+
+histo_55
+```
+
+::: {custom-style="TitresFigures"}
+Figure 13 : Distribution des indicateurs de pression calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2-55 : « Massif Armoricain-nord est », selon les données PRHYMO 2024.
+:::
+
+Les indicateurs PRHYMO associés aux USRA des stations montrent des niveaux généralement faibles de pressions liées à l’artificialisation. Les taux d’imperméabilisation et d’aménagement du lit mineur sont majoritairement faibles, suggérant une faible influence des activités urbaines sur les cours d’eau étudiés. La densité de haies est élevée, cohérente avec l’occupation du sol observée autour des stations.
+Les obstacles hydrauliques sont globalement peu nombreux, bien que quelques valeurs de densité des obstacles soient fortes (45% pour la station « L'orne a Caumont-sur-Orne 1 »), et d'hauteur moyenne. Enfin, la rectitude du tracé des cours d’eau montre une variabilité notable entre USRA, atteignant 100% pour les stations « La Fontaine au Héron à Saint-Aubert-Sur-Orne 1 » et « Le Ruisseau de la Grande Valllée a Vauville 2 ». Les principales probabilités d’altération concernent la morphologie du lit et certaines dimensions de la continuité écologique, tandis que que les composantes hydrologiques et la continuité sédimentaire apparaissent peu altérées.
+
+
+
+```{r graph_alteration_55, fig.width=13, fig.height = 6, dpi=300}
+plot_55<-graph_alteration (data=CARHYCE_usra_amont_alteration,
+                        nom_HER2 ="MA-nord est" )
+
+plot_55
+```
+
+::: {custom-style="TitresFigures"}
+Figure 14 : Classe d'altération la plus probable pour chaque indicateur, calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2-55 : « Massif Armoricain-nord est », selon les données PRHYMO 2024. La classe d'altération la plus probable correspond à celle dont le pourcentage est le plus élevé, ou à la classe la plus pénalisante dans le cas où le pourcentage le plus élevé est attribué à plusieurs classes.
+:::
+
+
+### 2- Indicateur hydromorphologique CARHYCE (IHC)
+
+```{r amplitude_HER2}
+amplitude_HER2<- data_valo_HER2_modif %>% 
+  select(
+    `Identifiant opération`,
+    `Localisation station de mesure`,
+    `Code station`,
+    reseau,
+    `Code du point de prélèvement`,
+    `Date réalisation`, 
+    NomHER2_modif) %>%
+  distinct() %>% 
+  mutate(
+    annee = year(`Date réalisation`)
+  ) %>%
+  group_by(NomHER2_modif) %>% 
+  summarise(
+    annee_min = min(annee, na.rm=TRUE),
+    annee_max= max(annee, na.r=TRUE),
+    .groups = "drop"
+  )
+```
+
+Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_HER2$annee_min[amplitude_HER2$NomHER2_modif == "MA-nord est"]` et `r amplitude_HER2$annee_max[amplitude_HER2$NomHER2_modif == "MA-nord est"]`.
+
+```{r distrib_IHC_55, fig.width=7, fig.height = 2.2, dpi=200}
+distrib_IHC_55 <- graph_distrib_indices_HER2_reseaux(
+  data = data_valo_HER2_modif,
+  var_indice= "IHC",
+  nom_HER2= "MA-nord est",
+  table_bornes =bornes_IHC,
+  lib_axe_y ="Note IHC"
+)
+distrib_IHC_55
+```
+
+::: {custom-style="TitresFigures"}
+Figure 15 : Distribution des notes d'écart IHC de l'HER2-55 : « Massif Armoricain-nord est », en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+Les classes des notes d'écart IHC les plus représentées dans l'HER2-55 : « Massif Armoricain-nord est » sont **« Ecart très faible »** et **« Ecart faible »**. Les notes les plus élevées sont obtenues pour les stations non utilisées comme références dans les modèles. 
+<br>
+
+\newpage
+
+::: {custom-style="TitreTableaux"}
+Tableau 5 : Liste des stations de l'HER2-55 : « Massif Armoricain-nord est » ayant une note d'écart IHC supérieure ou égale à 0.35 (= Ecart moyen).
+:::
+
+```{r table_extremes_IHC_55}
+table_extremes_IHC_55 <- mef_table_sta_extremes_indice(
+  data = data_valo_HER2_modif,
+  nom_HER2= "MA-nord est",
+  var_indice="IHC",
+  var_classe_indice="Classe IHC"
+)
+
+table_extremes_IHC_55
+```
+
+
+### 3- Métriques de l'IHC
+
+L'IHC prend en compte 6 métriques qui n'ont pas le même poids dans son calcul, certaines étant plus structurantes et plus révélatrices du bon fonctionnement hydromorphologique des stations.
+Ainsi, la géométrie du lit représente 25% de la note finale. La diversité des formes et la diversité du substrat contribuent chacune à hauteur de 20%. La ripisylve compte pour 15% de la note IHC et enfin la présence d'habitats caractéristiques et l'artificialité des berges représentent chacun 10% de l'IHC.
+
+Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux métriques qui le constituent. Il faut noter qu'une note élevée pour une de ces 6 métriques traduit un écart important à la référence.
+
+
+```{r metriques_ihc_55, fig.width=12, fig.height = 5.7, dpi=300}
+graph<- graph_metriques_IHC_HER2(
+  data_long = metriques_IHC_HER2_long,
+  Nom_HER2= "MA-nord est",
+  bornes_indice = bornes_metriques_IHC
+)
+graph
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 16 : Distribution des notes obtenues pour les métriques de l'IHC, pour l'HER2-55 : « Massif Armoricain-nord est » en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+On observe sur la **Figure 16** que les notes de géométries du lit les plus élevées sont obtenues pour des stations non utilisées comme référence. Cependant, pour les deux types de stations, la majorité des notes sont faibles voire nulles, traduisant des géométries de cours d'eau proches de l'état de référence.
+
+Concernant la diversité des formes, les deux types de stations présentent des distributions de notes similaires, comprises entre 0 et 13. Ces valeurs traduisent généralement un écart faible à modéré à la situation de référence, définie par une alternance maximale de formes du lit et de faciès d'écoulement. 
+
+La note maximale de diversité du substrat est atteinte pour la station « La Vire à Truttemer-le-grand 1 », utilisée comme référence  (**Tableau 6**). Hormis cette valeur extrême, les stations de référence présentent des notes inférieures à 8, tandis que les stations non utilisées comme référence ont des notes comprises entre 2 et 15. Cela suggère un écart plus marqué à la situation de référence pour ces stations, caractérisée par une charge caillouteuse mobile et un taux de fines peu important.
+
+Les valeurs de la métrique ripisylve varient entre 0 et 9 pour les deux groupes de stations. Elles correspondent à des écarts faibles à modérés par rapport à la situation de référence, qui est caractérisée par une ripisylve la plus couvrante possible avec des espèces autochtones.
+
+Concernant la présence d'habitats caractéristiques, les deux types de stations présentent des distributions similaires, avec une majorité de notes égales à 0 mais aussi la présence de notes maximales. Celles-ci sont observées pour les stations « Le vieux ruisseau à Curcy-sur-orne 1 » et « Le Ruisseau de la grande Vallée à Vauville 2 » (**Tableau 6**) et traduisent un fort éloignement de l'état de référence, qui correspond à des berges présentant une occupation spatiale et une diversité d'habitats caractéristiques maximales.
+
+Enfin, pour la métrique Artificialité des berges, on constate à nouveau une majorité de notes nulles, mais aussi une station qui atteint la note maximale : « La Laize à la Laize-la-Ville 2 » (**Tableau 6**). Cette valeur traduit un écart important à la situation de référence, caractérisée par l'absence de matériaux artificiels et d'origine anthropique sur les berges.
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 6 : Résultats d'IHC et de ses métriques pour les stations de l'HER2-55 : « Massif Armoricain-nord est », rangés par département et notes IHC croissants.
+:::
+
+```{r table_resume_55}
+table_resume <- mef_table_stations_note(
+  data=data_valo_HER2_modif,
+  nom_HER2 = "MA-nord est"
+)
+
+table_resume
+```
+
+
+Les métriques présentées précédemment sont calculées à partir d'une ou plusieurs variables. Lorsqu'une métrique compte plus d'une variable constitutive, ses résultats sont détaillés ci-dessous.
+
+#### Géométrie du lit
+
+L'évaluation de la géométrie du lit repose sur l'Indicateur Morphologique global (IMG) qui est construit à partir de 6 paramètres dont les mesures sont comparées à des modèles de référence régionaux.
+
+La **Figure 17** présente la distribution des valeurs obtenues pour ces 6 métriques dans l'HER2-55 : « Massif Armoricain-nord est » par rapport à la tendance du modèle de référence utilisé.
+
+
+```{r metriques_IMG_55, fig.width=13, fig.height = 6, dpi=300}
+graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+                              nom_HER2 = "MA-nord est",
+                              data_prediction_armoricain = pred_armoricain,
+                              data_prediction_TC = pred_tables_calcaires)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 17 : Relation entre les 6 métriques de géométrie du lit et la surface du bassin versant pour les stations de l'HER2-55 : « Massif Armoricain-nord est ». La forme des points indique le département de la station et la présence d'un contour noir épais indique que la station est utilisée comme référence dans les modèles. Les points sont colorés en fonction du modèle de référence utilisé. Enfin, les droites correspondent aux tendances des modèles de référence.
+:::
+
+Pour les métriques « Largeur mouillée Qb », « Surface mouillée Qb » et « Profondeur maximum Qb », les valeurs obtenues dans l'HER2 sont assez proches de la droite de tendance du modèle Armoricain. Ces résultats suggèrent que les relations entre la taille du bassin versant et les caractéristiques hydromorphologiques associées sont bien reproduites par le modèle de référence.
+Cependant, les stations non référentes « La Laize à la Laize-la-Ville 2 » (14) et « Le Ruisseau de la grande Vallée à Vauville 2 » (50) présentent les écarts négatifs les plus importants pour ces métriques, indiquant des valeurs observées inférieures à celles attendues au regard de la tendance de l'HER1 Armoricain.
+
+En revanche, les métriques « Pente ligne d'eau », « Profondeur moyenne des mouilles » et « Rapport largeur/Profondeur Qb » présentent une dispersion plus importante autour des tendances de référence. Parmi ces trois métriques, la profondeur des mouilles apparaît comme la plus variable, avec des écarts standardisés de ± 2,2 (**Tableau 7**).
+ 
+
+::: {custom-style="TitreTableaux"}
+Tableau 7 : Sélection des 5 stations présentant les écarts les plus importants aux tendance de référence pour chaque paramètre de l'IMG.
+:::
+
+```{r table_extrem_55}
+table <- table_extreme_parametre(data=residus_IMG_HER2,
+                                       nom_HER2="MA-nord est",
+                                     nb_extreme=5)
+
+table
+```
+
+#### Diversité des formes (Dfor)
+
+La diversité des formes est évaluée différemment selon la pente du cours d'eau. En effet, « dans les cours d'eau à relativement faible pente, les lits présentent en théorie des alternances de seuils et de mouilles alors que, lorsque la pente s'accentue, on trouve plutôt des lits plats ou des lits à step-pool » (Gob et al. 2025).
+
+3 limites de pentes ont été définies pour le calcul de la métrique Dfor :
+
+- **Pente < 0.02 m/m** pour les lits à seuils-mouille ;
+- **0.02 ≤ pente < 0.05 m/m** pour les lits plats ;
+- **Pente ≥ 0.05 m/m** pour les lits à step-pool.  
+
+Pour les cours d'eau dont la pente est inférieure à 0.02 m/m, Dfor est calculée à partir du nombre d'alternance de faciès simplifiés et du nombre de couples seuil-mouille observés.  
+
+Lorsque la pente est comprise entre 0.02 m/m et 0.05 m/m, Dfor repose sur la submergence relative du tronçon évalué ainsi que sur la proportion de rapides présents sur la station.  
+
+Enfin, pour les cours d'eau dont la pente est supérieure à 0.05 m/m, Dfor est déterminée à partir de la submergence relative du tronçon évalué et de la proportion de chutes observées.  
+
+
+```{r metriques_Dfor_55, fig.width=12, fig.height = 4, dpi=300}
+graph <- graph_metriques_Dfor(
+  data_long = metriques_Dfor_HER2_long,
+  nom_HER2= "MA-nord est",
+  bornes_indice = bornes_Dfor
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 18 : Distribution des métriques prises en compte dans le calcul de la Diversité des formes des stations de l'HER2-55 : « Massif Armoricain-nord est », en distinguant les stations utilisées ou non comme références dans les modèles. 
+:::
+
+La **Figure 18** permet de visualiser la distribution des résultats obtenus pour les paramètres intervenant dans le calcul de la métrique « Diversité des formes ». L'ensemble des stations de l'HER2-55 : « Massif Armoricain-nord est » possède des pentes de ligne d'eau inférieures à 0,02 m/m, soit 20 ‰. Dans cette situation, le calcul de la métrique Dfor repose sur le nombre d'alternance de faciès et le nombre de couples seuil-mouille.
+
+Pour ces deux paramètres, les stations utilisées comme références et celles non utilisées comme références présentent des distributions similaires. 
+
+Concernant le nombre d'alternance de faciès, la majorité des stations présentent entre 4 et 9 alternances. Les stations présentant les scores Dfor les plus élevés sont caractérisées par un faible nombre d'alternances de faciès. Ainsi, les stations « La Cance à Romagny 1 », « La Sélune à Saint-Aubin-de-Terregate 1 » et « La Rouvre à Faverolles 2 », qui obtiennent une note Dfor de 13, ne présentent respectivement que 3,4 et 4 alternances de faciès (**Tableau 8**).
+
+Concernant le nombre de couples seuil-mouille, la majorité des stations possèdent entre 0 et 2 couples. Les notes Dfor les plus élevées sont également associées à un faible nombre de couples seuil-mouille, voir à leur absence. Les quatre stations présentant une note Dfor de 13 possèdent ainsi aucun ou un seul couple seuil-mouille.
+
+\newpage
+
+::: {custom-style="TitreTableaux"}
+Tableau 8 : Résultats des métriques de Dfor obtenus pour les stations de l'HER2-55 : « Massif Armoricain-nord est ».
+:::
+
+```{r table_dfor_55}
+table_res_Dfor <- flextable_Dfor(data=data_valo_HER2_modif,
+                                 nom_HER2 = "MA-nord est")
+
+table_res_Dfor
+```
+
+
+
+#### Diversité du substrat
+
+```{r ggtern_55, fig.width=14, fig.height = 6, dpi=300}
+graph_granulo <- graph_granulo_HER2(
+  data= data_valo_HER2_modif,
+  Nom_HER2 = "MA-nord est"
+)
+
+graph_granulo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 19 : Triangle granulométrique présentant les proportions de fractions granulométriques pour l'HER2-55 : « Massif Armoricain-nord est ». Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+:::
+
+D’après la **Figure 19**, la composition granulométrique des stations de l'HER2-55 : « Massif Armoricain-nord est » est principalement caractérisée par une dominance des fractions gravier-cailloux (2 à 128 mm), qui représentent entre 40 et 90% du substrat. Les fractions fines (<2mm) sont plus variables, avec des proportions majoritairement comprises entre 10 et 70%, mais pouvant atteindre près de 84% pour la station « La Rouvre à Faverolles 2 » (**Tableau 9**). A l'inverse, les fractions de blocs et rochers (>128 mm) sont peu représentées, bien que quelques stations présentent des proportions plus importantes, de l'ordre de 0 à 40%.
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 9 : Taux de fine et note de mobilité du substrat (MobSub) obtenu pour les stations de l'HER2-55 : « Massif Armoricain-nord est ».
+:::
+
+```{r table_fines_55}
+table_pct_fines_max <- flextable_fines( data=data_valo_HER2_modif,
+                                        nom_HER2 = "MA-nord est")
+
+table_pct_fines_max
+```
+
+\newpage
+
+#### Ripisylve
+
+La **Figure 20** présente la distribution des valeurs obtenues pour les deux paramètres pris en compte dans le calcul de la métrique « Ripisylve ». 
+
+```{r graph_ripisylve_55, fig.width=12, fig.height = 4.5, dpi=300}
+graph <- graph_metriques_Rip(
+  data_long = metriques_Rip_HER2_long,
+  nom_HER2 = "MA-nord est",
+  bornes_indice = bornes_Rip
+)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 20 : Distribution des résultats obtenus pour les métriques « Score ripisylve » et « Taux de végétation naturelle » pour l'HER2-55 : « Massif Armoricain-nord est ».
+:::
+
+Les stations utilisées comme référence et les stations non référentes présentent des distributions relativement similaires pour ces deux paramètres.
+Le taux de végétation naturelle est très élevé pour l'ensemble des stations étudiées, avec des valeurs généralement comprises entre 0.9 et 1.1. Seules quelques stations présentent des valeurs légèrement inférieures, notamment « La Drôme à la Vacquerie 1 » et « La Sélune à Saint-Aubin-de-Terregate 1 ». 
+
+Le score ripisylve apparaît plus discriminant. Les valeurs observées varient entre 0.1 et 1.2, traduisant des niveaux de qualité de ripisylve variables selon les stations. Les notes maximales de la métrique Ripisylve sont égales à 9 et sont atteintes pour plusieurs stations telles que « La Souleuvre à Carville 1 », « La Drôme à la Vacquerie 1 » et « Le Ruisseau de la Grande Vallée à Vauville 2 ». Ces stations se caractérisent par des scores ripisylves les plus faibles observés.
+
+Il semblerait que dans l'HER2-55 : « Massif Armoricain-nord est », les différences de notes de la métrique Ripisylve soient principalement expliquées par le score ripisylve qui présente davantage de variabilité entre les stations.
+
+::: {custom-style="TitreTableaux"}
+Tableau 10 : Résultats des paramètres pris en compte dans la calcul de la note Ripisylve obtenus pour les stations de l'HER2-55 : « Massif Armoricain-nord est ».
+:::
+
+```{r table_rip_55}
+table_res_rip <- flextable_Rip (data= data_valo_HER2_modif,
+                                nom_HER2 ="MA-nord est" )
+table_res_rip
+```
+
+
+\newpage
+## b. HER2 : « Nord Manche-Calvados »
+
+### 1- Présentation de l'HER2
+
+
+```{r carte_HER2_NMC_modif, fig.width=11, fig.height = 5, dpi=400}
+carte <- creer_carte_HER2_modif (data = data_valo_HER2_modif,
+                                 table_HER2_regroup = HER2_regroup,
+                                 nom_HER2 = "Nord Manche-Calvados")
+
+carte
+```
+
+::: {custom-style="TitresFigures"}
+Figure 21 : Périmètre de l'HER2 : « Nord Manche-Calvados » et localisation des stations étudiées.
+:::
+
+
+L'HER2 : « Nord Manche-Calvados » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "Nord Manche-Calvados"]` stations, dont `r stat_stations_HER2_modif_reseau$n_station[stat_stations_HER2_modif_reseau$NomHER2_modif == "Nord Manche-Calvados" &  stat_stations_HER2_modif_reseau$"Station_ref_lib" == "ref_modele"]` est utilisée comme référence.
+
+```{r str_NMC, fig.width=10, fig.height = 2.5, dpi=200}
+graph_str_NMC <- graph_rang_str_HER2(
+  data=sta_strahler_HER2,
+  Nom_HER2 = "Nord Manche-Calvados"
+)
+
+graph_long_NMC <- graph_longueur_TGH(
+  data=CARHYCE_usra_amont_pressions,
+  Nom_HER2 = "Nord Manche-Calvados"
+)
+
+patchwork::wrap_plots(graph_str_NMC, 
+           graph_long_NMC,
+           ncol=2)
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 22 : Nombre de stations par rang de Strahler et distribution des longueurs des tronçons associés aux stations étudiés (USRA + USRA amont) pour l'HER2 : « Nord Manche-Calvados ».
+Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 2004 à partir de la BD Carthage. Nous avons utilisé la variable `STRA_CORR`, qui est le rang de Strahler corrigé pour une homogénéisation nationale. 
+:::
+
+Les stations sont situées sur des cours d'eau dont les rangs de Strahler sont compris entre 1 et 4.
+
+#### Occupation du sol
+
+
+```{r graph_clc_NMC, fig.width = 7.5, fig.height=3, dpi=300}
+graph_CLC_NMC <- graph_CLC(data=stations_CLC,
+                          nom_HER2 ="Nord Manche-Calvados" )
+
+graph_CLC_NMC
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 23 : Proportion des surfaces occupées par les différentes classes d'occupation du sol de niveau 2 autour des 6 stations de l'HER2 : « Nord Manche-Calvados ».
+:::
+
+D’après la **figure 23**, l'occupation du sol autour des stations de l'HER2 : « Nord Manche-Calvados » est dominée par les espaces agricoles, qui représentent près de 92% de la surface totale, composés de prairies (44.8%), de terres arables (35.7%) et de zones agricoles hétérogènes (11.9%). Les surfaces forestières sont très peu représentées (2.8%), tandis que les zones urbanisées occupent seulement 3.6% des surface autour des stations.
+
+
+#### Pressions et probabilités d'altération
+
+Les résultats ci-dessous caractérisent uniquement les contextes environnementaux associés aux stations étudiées et non l'ensemble de l'HER2 : « Nord Manche-Calvados ».
+
+Les indicateurs de pression montrent une forte variabilité entre stations pour plusieurs métriques. Le taux d’agriculture intensive varie de 20 à 75%, suggérant une diversité des contextes agricoles au sein de l’HER2. L’imperméabilisation des bassins versants reste globalement faible (maximum 10% pour la majorité des stations), traduisant une faible influence de l’urbanisation.
+Le taux de boisement à 10m est majoritairement compris entre 0 et 55%, traduisant des ripisylves peu développées autour des stations, sauf pour une d’entre elles qui présente un taux de boisement à 10m de 90%. Les taux de boisement à 60 m sont plus faibles, compris principalement entre 0 et 40%, avec encore une fois une station qui présente une valeur plus élevée de 80%. Ces résultats sont cohérents avec l’analyse des données Corine Land Cover. La station affichant les taux de boisement les plus élevés est « La Mue à Reviers 1 » et fait partie de 2 stations associées aux surfaces occupées par la classe « Forêts » les plus élevées.
+Les densités de haies sont élevées, cohérentes avec le caractère bocager du territoire. La rectitude du tracé du cours d’eau présente une variabilité importante, indiquant que la morphologie des USRA associées aux stations étudiées n’ont pas toutes le même degrés d’altération.
+
+
+
+```{r graph_pressions_NMC, fig.width=13, fig.height = 9.5, dpi=300}
+histo_NMC <- graph_pression(data=CARHYCE_usra_amont_pressions,
+                           nom_HER2 = "Nord Manche-Calvados" )
+
+histo_NMC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 24 : Distribution des indicateurs de pression calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2 : « Nord Manche-Calvados », selon les données PRHYMO 2024.
+:::
+
+Les USRA associées aux stations de l’HER2 : « Nord Manche-Calvados » présentent d’importantes probabilités d’altération morphologique et de certaines composantes de la continuité écologique. Les altérations les plus marquées concernent la structure et le substrat du lit ainsi que la continuité biologique, notamment pour les amphihalins.
+
+```{r graph_alteration_NMC, fig.width=13, fig.height = 6.5, dpi=300}
+plot_NMC<-graph_alteration (data=CARHYCE_usra_amont_alteration,
+                        nom_HER2 ="Nord Manche-Calvados" )
+
+plot_NMC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 25 : Classe d'altération la plus probable pour chaque indicateur, calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2 : « Nord Manche-Calvados », selon les données PRHYMO 2024. La classe d'altération la plus probable correspond à celle dont le pourcentage est le plus élevé, ou à la classe la plus pénalisante dans le cas où le pourcentage le plus élevé est attribué à plusieurs classes.
+:::
+
+
+### 2- Indicateur hydromorphologique CARHYCE (IHC)
+
+Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_HER2$annee_min[amplitude_HER2$NomHER2_modif == "Nord Manche-Calvados"]` et `r amplitude_HER2$annee_max[amplitude_HER2$NomHER2_modif == "Nord Manche-Calvados"]`.
+
+```{r distrib_IHC_NMC, fig.width=7, fig.height = 2.2, dpi=200}
+distrib_IHC_NMC <- graph_distrib_indices_HER2_reseaux(
+  data = data_valo_HER2_modif,
+  var_indice= "IHC",
+  nom_HER2= "Nord Manche-Calvados",
+  table_bornes =bornes_IHC,
+  lib_axe_y ="Note IHC"
+)
+distrib_IHC_NMC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 26 : Distribution des notes d'écart IHC de l'HER2 : « Nord Manche-Calvados », en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+Les classes des notes d'écart IHC les plus représentées dans l'HER2 : « Nord Manche-Calvados » sont **« Ecart très faible »** et **« Ecart faible »**. On constate dans cet HER2 que les deux modèles de références sont utilisés pour le calcul de l'IMG.
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 11 : Liste des stations de l'HER2 : « Nord Manche-Calvados » ayant une note d'écart IHC supérieure ou égale à 0.35 (= Ecart moyen).
+:::
+
+```{r table_extremes_IHC_NMC}
+table_extremes_IHC_NMC <- mef_table_sta_extremes_indice(
+  data = data_valo_HER2_modif,
+  nom_HER2= "Nord Manche-Calvados",
+  var_indice="IHC",
+  var_classe_indice="Classe IHC"
+)
+
+table_extremes_IHC_NMC
+```
+
+
+### 3- Métriques de l'IHC
+
+L'IHC prend en compte 6 métriques qui n'ont pas le même poids dans son calcul, certaines étant plus structurantes et plus révélatrices du bon fonctionnement hydromorphologique des stations.
+Ainsi, la géométrie du lit représente 25% de la note finale. La diversité des formes et la diversité du substrat contribuent chacune à hauteur de 20%. La ripisylve compte pour 15% de la note IHC et enfin la présence d'habitats caractéristiques et l'artificialité des berges représentent chacun 10% de l'IHC.
+
+Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux métriques qui le constituent. Il faut noter qu'une note élevée pour une de ces 6 métriques traduit un écart important à la référence.
+
+
+```{r metriques_ihc_NMC, fig.width=12, fig.height = 5.7, dpi=300}
+graph<- graph_metriques_IHC_HER2(
+  data_long = metriques_IHC_HER2_long,
+  Nom_HER2= "Nord Manche-Calvados",
+  bornes_indice = bornes_metriques_IHC
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 27 : Distribution des notes obtenues pour les métriques de l'IHC, pour l'HER2 : « Nord Manche-Calvados » en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+On observe sur la **Figure 27** que la note maximale de géométrie du lit est obtenue pour la station non référente : « La Mue à Reviers 2 ». Néanmoins, le reste des notes sont faibles voire nulles, traduisant des géométries de cours d'eau proches de l'état de référence.
+
+Concernant la diversité des formes, les notes sont comprises entre 0 et 13. Ces valeurs traduisent généralement un écart faible à modéré à la situation de référence, définie par une alternance maximale de formes du lit et de faciès d'écoulement. 
+
+La station de référence « La Seulles à Tierceville 1 » obtient une note nulle pour les métriques diversité des formes et Artificialité des berges tandis qu'elle obtient la note la plus élevée pour les métriques Géométrie du lit, Diversité du substrat, Ripisylve et présence d'habitats caractéristiques. Cette station semble donc être caractérisée par une alternance maximale de formes du lit et de faciès écoulement ainsi qu'une absence de matériaux artificiels et d'origine anthropique sur les berges. Mais aussi par une proportion de fine élevée et des berges présentant peu d’habitats caractéristiques et une ripisylve peu couvrante.
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 12 : Résultats d'IHC et de ses métriques pour les stations de l'HER2 : « Nord Manche-Calvados », rangés par département et notes IHC croissants.
+:::
+
+```{r table_resume_NMC}
+table_resume <- mef_table_stations_note(
+  data=data_valo_HER2_modif,
+  nom_HER2 = "Nord Manche-Calvados"
+)
+
+table_resume
+```
+
+
+#### Géométrie du lit
+
+L'évaluation de la géométrie du lit repose sur l'Indicateur Morphologique global (IMG) qui est construit à partir de 6 paramètres dont les mesures sont comparées à des modèles de référence régionaux.
+
+La **Figure 28** présente la distribution des valeurs obtenues pour ces 6 métriques dans l'HER2 : « Nord Manche-Calvados » par rapport à la tendance du modèle de référence utilisé et le tableau 13 présente l'écart standardisé de la valeur obtenue pour chaque station par rapport à la tendance du modèle de référence.
+
+
+```{r metriques_IMG_NMC, fig.width=12, fig.height = 6, dpi=300}
+graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+                              nom_HER2 = "Nord Manche-Calvados",
+                              data_prediction_armoricain = pred_armoricain,
+                              data_prediction_TC = pred_tables_calcaires)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 28 : Relation entre les 6 métriques de géométrie du lit et la surface du bassin versant pour les stations de l'HER2 : « Nord Manche-Calvados ». La forme des points indique le département de la station et la présence d'un contour noir épais indique que la station est utilisée comme référence dans les modèles. Les points sont colorés en fonction du modèle de référence utilisé. Enfin, les droites correspondent aux tendances des modèles de référence.
+:::
+
+Pour la métrique « Surface mouillée Qb », les valeurs obtenues dans l'HER2 : « Nord Manche-Calvados » sont assez proches de la droite de tendance des deux modèles, suggérant que la relation entre la taille du bassin versant et ce paramètre hydromorphologique sont bien reproduites par les modèles de référence. 
+
+A l'inverse, les métriques « Profondeur moyenne des mouilles » et « Rapport largeur/Profondeur Qb », présentent les écarts les plus marqués aux tendances de référence, avec des écarts standardisés atteignant respectivement -2.8 et -2.12.  
+
+L'analyse des stations présentant les écarts les plus importants met en évidence la station « La Mue à Reviers 1 », qui apparaît parmi les valeurs extrêmes pour l'ensemble des six métriques étudiées. Cette station présente des valeurs supérieures à celles attendues par les modèles de référence pour la pente ligne d'eau, la profondeur maximum Qb et la Surface mouillée Qb ». A l'inverse, la largeur mouillée à Qb, la profondeur moyenne des mouilles et le rapport largeur/profondeur à Qb sont inférieurs aux valeurs prédites par les modèles. 
+Ce profil traduit un fonctionnement géométrique atypique par rapport aux conditions de référence.
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 13 : Sélection des 4 stations présentant les écarts les plus importants aux tendances de référence pour chaque paramètre de l'IMG.
+:::
+
+```{r table_extrem_NMC}
+table <- table_extreme_parametre(data=residus_IMG_HER2,
+                                       nom_HER2="Nord Manche-Calvados",
+                                     nb_extreme=4)
+
+table
+```
+
+#### Diversité des formes (Dfor)
+
+La diversité des formes est évaluée différemment selon la pente du cours d'eau. En effet, « dans les cours d'eau à relativement faible pente, les lits présentent en théorie des alternances de seuils et de mouilles alors que, lorsque la pente s'accentue, on trouve plutôt des lits plats ou des lits à step-pool » (Gob et al. 2025).
+
+3 limites de pentes ont été définies pour le calcul de la métrique Dfor :
+
+- **Pente < 0.02 m/m** pour les lits à seuils-mouille ;
+- **0.02 ≤ pente < 0.05 m/m** pour les lits plats ;
+- **Pente ≥ 0.05 m/m** pour les lits à step-pool.  
+
+Pour les cours d'eau dont la pente est inférieure à 0.02 m/m, Dfor est calculée à partir du nombre d'alternance de faciès simplifiés et du nombre de couples seuil-mouille observés.  
+
+Lorsque la pente est comprise entre 0.02 m/m et 0.05 m/m, Dfor repose sur la submergence relative du tronçon évalué ainsi que sur la proportion de rapides présents sur la station.  
+
+Enfin, pour les cours d'eau dont la pente est supérieure à 0.05 m/m, Dfor est déterminée à partir de la submergence relative du tronçon évalué et de la proportion de chutes observées.  
+
+
+```{r metriques_Dfor_NMC, fig.width=12, fig.height = 4, dpi=300}
+graph <- graph_metriques_Dfor(
+  data_long = metriques_Dfor_HER2_long,
+  nom_HER2= "Nord Manche-Calvados",
+  bornes_indice = bornes_Dfor
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 29 : Distribution des métriques prises en compte dans le calcul de la Diversité des formes des stations de l'HER2 : « Nord Manche-Calvados », en distinguant les stations utilisées ou non comme références dans les modèles. 
+:::
+
+La **Figure 29** permet de visualiser la distribution des résultats obtenus pour les paramètres intervenant dans le calcul de la métrique « Diversité des formes ». L'ensemble des stations de l'HER2 : « Nord Manche-Calvados » possède des pentes de ligne d'eau inférieures à 0,02 m/m, soit 20 ‰. Dans cette situation, le calcul de la métrique Dfor repose sur le nombre d'alternance de faciès et le nombre de couples seuil-mouille. 
+
+Concernant le nombre d'alternance de faciès, les stations présentent entre 3 et 14 alternances. Les stations présentant les scores Dfor les plus élevés sont caractérisées par un faible nombre d'alternances de faciès. 
+Le nombre de couples seuil-mouille est quant à lui compris entre 0 et 6. Le tableau 14 permet de constater que les notes Dfor les plus élevées sont associées à un faible nombre voire une absence de couples seuil-mouille ainsi qu'à un faible nombre d'alternances de faciès.
+
+\newpage
+
+::: {custom-style="TitreTableaux"}
+Tableau 14 : Résultats des métriques de Dfor obtenus pour les stations de l'HER2 : « Nord Manche-Calvados ».
+:::
+
+```{r table_dfor_NMC}
+table_res_Dfor <- flextable_Dfor(data=data_valo_HER2_modif,
+                                 nom_HER2 = "Nord Manche-Calvados")
+
+table_res_Dfor
+```
+
+
+
+#### Diversité du substrat
+
+```{r ggtern_NMC, fig.width=12, fig.height = 6, dpi=300}
+graph_granulo <- graph_granulo_HER2(
+  data= data_valo_HER2_modif,
+  Nom_HER2 = "Nord Manche-Calvados"
+)
+
+graph_granulo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 30 : Triangle granulométrique présentant les proportions de fractions granulométriques pour l'HER2 : « Nord Manche-Calvados ». Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+:::
+
+D’après la **Figure 30**, la composition granulométrique des stations de l'HER2 : « Nord Manche-Calvados » est principalement caractérisée par une dominance des fractions gravier-cailloux (2 à 128 mm), qui représentent entre 30 et 80% du substrat. Les fractions fines (<2mm) sont un peu moins présentes, avec des proportions majoritairement comprises entre 20 et 50%, mais pouvant atteindre près de 60% pour la station « La Seulles à Tierceville 1 » (**Tableau 15**). A l'inverse, les fractions de blocs et rochers (>128 mm) sont peu représentées (moins de 15%).
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 15 : Taux de fine et note de mobilité du substrat (MobSub) obtenu pour les stations de l'HER2 : « Nord Manche-Calvados ».
+:::
+
+```{r table_fines_NMC}
+table_pct_fines_max <- flextable_fines( data=data_valo_HER2_modif,
+                                        nom_HER2 = "Nord Manche-Calvados")
+
+table_pct_fines_max
+```
+
+
+#### Ripisylve
+
+La **Figure 31** présente la distribution des valeurs obtenues pour les deux paramètres pris en compte dans le calcul de la métrique « Ripisylve ». 
+
+```{r graph_ripisylve_NMC, fig.width=12, fig.height = 4.5, dpi=300}
+graph <- graph_metriques_Rip(
+  data_long = metriques_Rip_HER2_long,
+  nom_HER2 = "Nord Manche-Calvados",
+  bornes_indice = bornes_Rip
+)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 31 : Distribution des résultats obtenus pour les métriques « Score ripisylve » et « Taux de végétation naturelle » pour l'HER2 : « Nord Manche-Calvados ».
+:::
+
+Pour l'HER2 : « Nord Manche-Calvados », 2 valeurs de score Ripisylve n'ont pas pu être calculées. Les 4 scores disponibles sont comrpis entre 0.31 et 0.54, la valeur la plus faible étant obtenue pour la station « La Seulles à Tierceville 1 ».
+Les taux de végétation naturelles varient quant à eux entre 0.70 et 1. La station « La Seulles à Tierceville 1 » présente de nouveau la valeur la plus faible. Elle obtient ainsi la note Ripisylve la plus élevée de l'HER2 : « Nord Manche-Calvados », traduisant un écart marqué à l'état de référence, et donc une ripisylve peu couvrante et composée de peu d'espèces autochtones.
+
+::: {custom-style="TitreTableaux"}
+Tableau 16 : Résultats des paramètres pris en compte dans la calcul de la note Ripisylve obtenus pour les stations de l'HER2 : « Nord Manche-Calvados ».
+:::
+
+```{r table_rip_NMC}
+table_res_rip <- flextable_Rip (data= data_valo_HER2_modif,
+                                nom_HER2 ="Nord Manche-Calvados" )
+table_res_rip
+```
+
+
+\newpage
+## c. HER2-54 : « TC-Nord Loire-Perche »
+
+### 1- Présentation de l'HER2
+
+
+```{r carte_HER2_54, fig.width=11, fig.height = 5, dpi=400}
+carte <- creer_carte_HER2_modif (data = data_valo_HER2_modif,
+                                 table_HER2_regroup = HER2_regroup,
+                                 nom_HER2 = "TC-Nord Loire-Perche")
+
+carte
+```
+
+::: {custom-style="TitresFigures"}
+Figure 32 : Périmètre de l'HER2 : « TC-Nord Loire-Perche » et localisation des stations étudiées.
+:::
+
+
+L'HER2-54 : « TC-Nord Loire-Perche » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "TC-Nord Loire-Perche"]` stations, dont `r stat_stations_HER2_modif_reseau$n_station[stat_stations_HER2_modif_reseau$NomHER2_modif == "TC-Nord Loire-Perche" &  stat_stations_HER2_modif_reseau$"Station_ref_lib" == "ref_modele"]` sont utilisées comme références dans les modèles.
+
+
+```{r str_54, fig.width=10, fig.height = 2.5, dpi=200}
+graph_str_54 <- graph_rang_str_HER2(
+  data=sta_strahler_HER2,
+  Nom_HER2 = "TC-Nord Loire-Perche"
+)
+
+graph_long_54 <- graph_longueur_TGH(
+  data=CARHYCE_usra_amont_pressions,
+  Nom_HER2 = "TC-Nord Loire-Perche"
+)
+
+patchwork::wrap_plots(graph_str_54, 
+           graph_long_54,
+           ncol=2)
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 33 : Nombre de stations  par rang de Strahler et distribution des longueurs des tronçons associés aux stations étudiés (USRA + USRA amont) pour l'HER2-54 : « TC-Nord Loire-Perche ».
+Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 2004 à partir de la BD Carthage. Nous avons utilisé la variable `STRA_CORR`, qui est le rang de Strahler corrigé pour une homogénéisation nationale. 
+:::
+
+Les stations sont situées sur des cours d'eau dont les rangs de Strahler sont compris entre 1 et 4.
+
+#### Occupation du sol
+
+
+```{r graph_54, fig.width = 7.5, fig.height=3, dpi=300}
+graph_CLC_54 <- graph_CLC(data=stations_CLC,
+                          nom_HER2 ="TC-Nord Loire-Perche" )
+
+graph_CLC_54
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 34 : Proportion des surfaces occupées par les différentes classes d'occupation du sol de niveau 2 autour des 23 stations de l'HER2-54 : « TC-Nord Loire-Perche ».
+:::
+
+D’après la **figure 34**, l'occupation du sol autour des stations de l'HER2-54 : « TC-Nord Loire-Perche » est largement dominée par les espaces agricoles, qui représentent près de 76% de la surface totale. Les prairies constituent la classe majoritaire (48%), devant les Terres arables (27.9%). Les forêts sont également bien représentées dans cet HER2 (14.4%), contrairement aux zones urbanisées qui demeurent limitées (4.3%). 
+
+
+#### Pressions et probabilités d'altération
+
+Les résultats ci-dessous caractérisent uniquement les contextes environnementaux associés aux stations étudiées et non l'ensemble de l'HER2-54 : « TC-Nord Loire-Perche ».
+
+Les indicateurs PRHYMO traduisent des niveaux globalement faibles à modérés de pressions sur les USRA associées aux stations de l’HER2. Le taux d’agriculture intensive présente une forte variabilité entre stations, avec des valeurs majoritairement comprises entre 15 et 50% mais pouvant atteindre près de 80% sur certaines USRA.
+Le taux de boisement à 10m est majoritairement compris entre 0 et 75%, traduisant des ripisylves peu développées autour des stations, sauf pour une d’entre elles qui présente un taux de boisement à 10m de 100%. Les taux de boisement à 60 m sont plus faibles, compris principalement entre 0 et 40%, avec encore une fois une station qui présente une valeur plus élevée de 100%. Ces résultats sont cohérents avec l’analyse des données Corine Land Cover. La station affichant les taux de boisement les plus élevés est « Le Tremont à Saint-Evroult-Notre-Dame-du-Bois 1 » et est aussi associée à la plus grande surface occupée par la classe « Forêts ». Les taux d’imperméabilisation des bassins versants restent faibles pour l’ensemble des stations (> 10%), confirmant la faible influence de l’urbanisation.
+La densité de haies est élevée, témoignant d’un paysage caractérisé par des structures bocagères. Les obstacles sont généralement peu nombreux et de faible hauteur. La sensibilité des sols à l’érosion est peu variable et principalement classée en niveau faible à moyen. Enfin, le taux aménagement du lit mineur est majoritairement faible, bien que quelques stations présentent des niveaux aménagement plus élevés.
+Les probabilités d’altérations révèlent des dégradations importantes de la morphologie du lit et de plusieurs composantes de la continuité écologique, alors que le fonctionnement hydrologique semble peu altéré.
+
+
+
+```{r graph_pressions_54, fig.width=13, fig.height = 9.5, dpi=300}
+histo_54<- graph_pression(data=CARHYCE_usra_amont_pressions,
+                           nom_HER2 = "TC-Nord Loire-Perche" )
+
+histo_54
+```
+
+::: {custom-style="TitresFigures"}
+Figure 35 : Distribution des indicateurs de pression calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2-54 : « TC-Nord Loire-Perche », selon les données PRHYMO 2024.
+:::
+
+
+```{r graph_alteration_54, fig.width=13, fig.height = 6.5, dpi=300}
+plot_54<-graph_alteration (data=CARHYCE_usra_amont_alteration,
+                        nom_HER2 ="TC-Nord Loire-Perche" )
+
+plot_54
+```
+
+::: {custom-style="TitresFigures"}
+Figure 36 : Classe d'altération la plus probable pour chaque indicateur, calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2-54 : « TC-Nord Loire-Perche », selon les données PRHYMO 2024. La classe d'altération la plus probable correspond à celle dont le pourcentage est le plus élevé, ou à la classe la plus pénalisante dans le cas où le pourcentage le plus élevé est attribué à plusieurs classes.
+:::
+
+
+### 2- Indicateur hydromorphologique CARHYCE (IHC)
+
+Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_HER2$annee_min[amplitude_HER2$NomHER2_modif == "TC-Nord Loire-Perche"]` et `r amplitude_HER2$annee_max[amplitude_HER2$NomHER2_modif == "TC-Nord Loire-Perche"]` .
+
+
+```{r distrib_IHC_54, fig.width=7, fig.height = 2.2, dpi=200}
+distrib_IHC_54 <- graph_distrib_indices_HER2_reseaux(
+  data = data_valo_HER2_modif,
+  var_indice= "IHC",
+  nom_HER2= "TC-Nord Loire-Perche",
+  table_bornes =bornes_IHC,
+  lib_axe_y ="Note IHC"
+)
+distrib_IHC_54
+```
+
+::: {custom-style="TitresFigures"}
+Figure 37 : Distribution des notes d'écart IHC de l'HER2-54 : « TC-Nord Loire-Perche », en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+Les classes des notes d'écart IHC les plus représentées dans l'HER2-54 : « TC-Nord Loire-Perche » sont **« Ecart faible »** et **« Ecart moyen »**. Les notes les plus élevées sont obtenues pour des stations non utilisées comme références dans les modèles.
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 17 : Liste des stations de l'HER2-54 : « TC-Nord Loire-Perche » ayant une note d'écart IHC supérieure ou égale à 0.35 (= Ecart moyen).
+:::
+
+```{r table_extremes_IHC_54}
+table_extremes_IHC_54 <- mef_table_sta_extremes_indice(
+  data = data_valo_HER2_modif,
+  nom_HER2= "TC-Nord Loire-Perche",
+  var_indice="IHC",
+  var_classe_indice="Classe IHC"
+)
+
+table_extremes_IHC_54
+```
+
+
+### 3- Métriques de l'IHC
+
+L'IHC prend en compte 6 métriques qui n'ont pas le même poids dans son calcul, certaines étant plus structurantes et plus révélatrices du bon fonctionnement hydromorphologique des stations.
+Ainsi, la géométrie du lit représente 25% de la note finale. La diversité des formes et la diversité du substrat contribuent chacune à hauteur de 20%. La ripisylve compte pour 15% de la note IHC et enfin la présence d'habitats caractéristiques et l'artificialité des berges représentent chacun 10% de l'IHC.
+
+Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux métriques qui le constituent. Il faut noter qu'une note élevée pour une de ces 6 métriques traduit un écart important à la référence.
+
+
+```{r metriques_ihc_54, fig.width=12, fig.height = 5.7, dpi=300}
+graph<- graph_metriques_IHC_HER2(
+  data_long = metriques_IHC_HER2_long,
+  Nom_HER2= "TC-Nord Loire-Perche",
+  bornes_indice = bornes_metriques_IHC
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 38 : Distribution des notes obtenues pour les métriques de l'IHC, pour l'HER2-54 : « TC-Nord Loire-Perche » en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+On observe sur la **Figure 38** que, pour chacune des 6 métriques composant l'IHC, les notes les plus élevées sont obtenues par des stations non utilisées comme référence. Les valeurs d'IHC les plus fortes sont observées pour les stations « Le Pré d'Auge à Manerbe 1 », « La Muance à Moult 1 » et « La Courtonne à Courtonne-la-Meurdrac 2 », qui obtiennent une note de 0.49. Toutefois, les métriques à l'origine de ces résultats diffèrent selon les stations.
+
+Ainsi, la station « Le Pré d'Auge à Manerbe 1 » se distingue principalement par une note maximale de géométrie du lit (25), une note élevée de diversité du substrat (15), ainsi qu'une note élevée d'artificialité des berges (9), tandis que les autres métriques présentent des valeurs faibles. 
+A l'inverse, pour la station « La Muance à Moult 1 », les principales contributions à la note IHC proviennent de la diversité du substrat (15), de la ripisylve (12) et de la présence d'habitats caractéristiques(8).  
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 18 : Résultats d'IHC et de ses métriques pour les stations de l'HER2-54 : « TC-Nord Loire-Perche », rangés par département et notes IHC croissants.
+:::
+
+```{r table_resume_54}
+table_resume <- mef_table_stations_note(
+  data=data_valo_HER2_modif,
+  nom_HER2 = "TC-Nord Loire-Perche"
+)
+
+table_resume
+```
+
+
+\newpage
+#### Géométrie du lit
+
+L'évaluation de la géométrie du lit repose sur l'Indicateur Morphologique global (IMG) qui est construit à partir de 6 paramètres dont les mesures sont comparées à des modèles de référence régionaux.
+
+La **Figure 39** présente la distribution des valeurs obtenues pour ces 6 métriques dans l'HER2-54 : « TC-Nord Loire-Perche » par rapport à la tendance du modèle de référence utilisé et le tableau 13 présente l'écart standardisé de la valeur obtenue pour chaque station par rapport à la tendance du modèle de référence.
+
+
+```{r metriques_IMG_54, fig.width=12, fig.height = 6, dpi=300}
+graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+                              nom_HER2 = "TC-Nord Loire-Perche",
+                              data_prediction_armoricain = pred_armoricain,
+                              data_prediction_TC = pred_tables_calcaires)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 39 : Relation entre les 6 métriques de géométrie du lit et la surface du bassin versant pour les stations de l'HER2-54 : « TC-Nord Loire-Perche ». La forme des points indique le département de la station et la présence d'un contour noir épais indique que la station est utilisée comme référence dans les modèles. Les points sont colorés en fonction du modèle de référence utilisé. Enfin, les droites correspondent aux tendances des modèles de référence.
+:::
+
+Pour chacune des 6 métriques intervenant dans le calcul de la Géométrie du lit, les valeurs observées dans l'HER2-54 : « TC-Nord Loire-Perche » présentent une dispersion importante autour de la tendance du modèle de référence TABLES CALCAIRES. En effet, pour l'ensemble des métriques, des écarts standardisés supérieurs à ±2 sont observés, pouvant même dépasser ±3 pour certaines stations.
+
+Les stations « Le Pré d'Auge à Manerbe 1 » et « La Charentonne à Ferrieres-Saint-Hilaire 1 » figurent parmi celles présentant les écarts les plus marqués aux tendances de référence pour les métriques Largeur mouillée, Profondeur maximum Qb et Surface mouillée Qb. La station « Le Pré d'Auge à Manerbe 1 » présente, pour ces trois paramètres, des valeurs supérieures à celles attendues d'après le modèle de référence. A l'inverse, la station « La Charentonne à Ferrieres-Saint-Hilaire 1 » se caractérise par des valeurs inférieures aux tendances du modèle pour ces mêmes métriques. 
+
+Ces deux stations présentent ainsi des profils opposés: la premiere est associée à un lit plus largen plus profond et à une surface mouillée plus importante qu'attendue pour la taille de son bassin versant, tandis que la seconde présente des valeurs plus faibles que celles prédites par le modèle de référence.
+
+
+\newpage
+::: {custom-style="TitreTableaux"}
+Tableau 19 : Sélection des 5 stations présentant les écarts les plus importants aux tendances de référence pour chaque paramètre de l'IMG.
+:::
+
+```{r table_extrem_54}
+table <- table_extreme_parametre(data=residus_IMG_HER2,
+                                       nom_HER2="TC-Nord Loire-Perche",
+                                     nb_extreme=5)
+
+table
+```
+
+#### Diversité des formes (Dfor)
+
+La diversité des formes est évaluée différemment selon la pente du cours d'eau. En effet, « dans les cours d'eau à relativement faible pente, les lits présentent en théorie des alternances de seuils et de mouilles alors que, lorsque la pente s'accentue, on trouve plutôt des lits plats ou des lits à step-pool » (Gob et al. 2025).
+
+3 limites de pentes ont été définies pour le calcul de la métrique Dfor :
+
+- **Pente < 0.02 m/m** pour les lits à seuils-mouille ;
+- **0.02 ≤ pente < 0.05 m/m** pour les lits plats ;
+- **Pente ≥ 0.05 m/m** pour les lits à step-pool.  
+
+Pour les cours d'eau dont la pente est inférieure à 0.02 m/m, Dfor est calculée à partir du nombre d'alternance de faciès simplifiés et du nombre de couples seuil-mouille observés.  
+
+Lorsque la pente est comprise entre 0.02 m/m et 0.05 m/m, Dfor repose sur la submergence relative du tronçon évalué ainsi que sur la proportion de rapides présents sur la station.  
+
+Enfin, pour les cours d'eau dont la pente est supérieure à 0.05 m/m, Dfor est déterminée à partir de la submergence relative du tronçon évalué et de la proportion de chutes observées.  
+
+
+```{r metriques_Dfor_54, fig.width=12, fig.height = 6, dpi=300}
+graph <- graph_metriques_Dfor(
+  data_long = metriques_Dfor_HER2_long,
+  nom_HER2= "TC-Nord Loire-Perche",
+  bornes_indice = bornes_Dfor
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 40 : Distribution des métriques prises en compte dans le calcul de la Diversité des formes des stations de l'HER2-54 : « TC-Nord Loire-Perche », en distinguant les stations utilisées ou non comme références dans les modèles. 
+:::
+
+La **Figure 40** permet de visualiser la distribution des résultats obtenus pour les paramètres intervenant dans le calcul de la métrique « Diversité des formes ». Vingt-deux stations de l'HER2-54 : « TC-Nord Loire-Perche » possèdent des pentes de ligne d'eau inférieures à 0,02 m/m, soit 20 ‰. Dans cette situation, le calcul de la métrique Dfor repose donc sur le nombre d'alternance de faciès et le nombre de couples seuil-mouille. Une seule station possède une pente comprise entre 0.02 et 0.05 m/m, ainsi sa note Dfor repose sur la submergence relative du tronçon et le taux de rapides présents sur la station. 
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 20 : Résultats des métriques de Dfor obtenus pour les stations de l'HER2-54 : « TC-Nord Loire-Perche ».
+:::
+
+```{r table_dfor_54}
+table_res_Dfor <- flextable_Dfor(data=data_valo_HER2_modif,
+                                 nom_HER2 = "TC-Nord Loire-Perche")
+
+table_res_Dfor
+```
+
+
+
+#### Diversité du substrat
+
+```{r ggtern_54, fig.width=12, fig.height = 6, dpi=300}
+graph_granulo <- graph_granulo_HER2(
+  data= data_valo_HER2_modif,
+  Nom_HER2 = "TC-Nord Loire-Perche"
+)
+
+graph_granulo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 41 : Triangle granulométrique présentant les proportions de fractions granulométriques pour l'HER2-54 : « TC-Nord Loire-Perche ». Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+:::
+
+D’après la **Figure 41**, la composition granulométrique des stations de l'HER2-54 : « TC-Nord Loire-Perche » est caractérisée par une forte présence de fines (jusqu'à 85%) et une forte présence des fractions gravier-cailloux (10 à 90%). A l'inverse, les fractions de blocs et rochers (>128 mm) sont peu représentées (moins de 20%).
+<br>
+
+\newpage
+
+::: {custom-style="TitreTableaux"}
+Tableau 21 : Taux de fine et note de mobilité du substrat (MobSub) obtenu pour les stations de l'HER2-54 : « TC-Nord Loire-Perche ».
+:::
+
+```{r table_fines_54}
+table_pct_fines_max <- flextable_fines( data=data_valo_HER2_modif,
+                                        nom_HER2 = "TC-Nord Loire-Perche")
+
+table_pct_fines_max
+```
+
+
+#### Ripisylve
+
+La **Figure 42** présente la distribution des valeurs obtenues pour les deux paramètres pris en compte dans le calcul de la métrique « Ripisylve ». 
+
+```{r graph_ripisylve_54, fig.width=12, fig.height = 4.5, dpi=300}
+graph <- graph_metriques_Rip(
+  data_long = metriques_Rip_HER2_long,
+  nom_HER2 ="TC-Nord Loire-Perche",
+  bornes_indice = bornes_Rip
+)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 42 : Distribution des résultats obtenus pour les métriques « Score ripisylve » et « Taux de végétation naturelle » pour l'HER2-54 : « TC-Nord Loire-Perche ».
+:::
+
+Pour l'HER2-54 : « TC-Nord Loire-Perche », 7 valeurs de score Ripisylve n'ont pas pu être calculées. Les 16 scores disponibles sont compris entre 0.16 et 0.87, la valeur la plus faible étant obtenue pour la station « La Muance à Moult 1 ».
+Les taux de végétation naturelles varient quant à eux entre 0.70 et 1. Les stations « La Vie à Coupesarte 1 » et « La Muance à Moult 1 » présentent les valeurs les plus faibles.
+Etant donné la faible dispersion des valeurs du paramètre taux de végétation naturelle, il semble que le paramètre score ripisylve soit le plus pénalisant dans le calcul de la métrique Ripisylve.
+
+::: {custom-style="TitreTableaux"}
+Tableau 22 : Résultats des paramètres pris en compte dans la calcul de la note Ripisylve obtenus pour les stations de l'HER2-54 : « TC-Nord Loire-Perche ».
+:::
+
+```{r table_rip_54}
+table_res_rip <- flextable_Rip (data= data_valo_HER2_modif,
+                                nom_HER2 ="TC-Nord Loire-Perche" )
+table_res_rip
+```
+
+
+
+\newpage
+## d. HER2 : « TC-Eure-Seine Maritime »
+
+### 1- Présentation de l'HER2
+
+
+```{r carte_HER2_ESM, fig.width=11, fig.height = 5, dpi=400}
+carte <- creer_carte_HER2_modif (data = data_valo_HER2_modif,
+                                 table_HER2_regroup = HER2_regroup,
+                                 nom_HER2 = "TC-Eure-Seine Maritime")
+
+carte
+```
+
+::: {custom-style="TitresFigures"}
+Figure 43 : Périmètre de l'HER2-54 : « TC-Nord Loire-Perche » et localisation des stations étudiées.
+:::
+
+
+L'HER2 : « TC-Eure-Seine Maritime » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "TC-Eure-Seine Maritime"]` stations, qui ne sont pas utilisées comme références dans les modèles.
+
+```{r str_ESM, fig.width=10, fig.height = 2.5, dpi=200}
+graph_str_ESM <- graph_rang_str_HER2(
+  data=sta_strahler_HER2,
+  Nom_HER2 = "TC-Eure-Seine Maritime"
+)
+
+graph_long_ESM <- graph_longueur_TGH(
+  data=CARHYCE_usra_amont_pressions,
+  Nom_HER2 = "TC-Eure-Seine Maritime"
+)
+
+patchwork::wrap_plots(graph_str_ESM, 
+           graph_long_ESM,
+           ncol=2)
+```
+
+::: {custom-style="TitresFigures"}
+Figure 44 : Nombre de stations par rang de Strahler et distribution des longueurs des tronçons associés aux stations étudiés (USRA + USRA amont) pour l'HER2 : « TC-Eure-Seine Maritime ».
+Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 2004 à partir de la BD Carthage. Nous avons utilisé la variable `STRA_CORR`, qui est le rang de Strahler corrigé pour une homogénéisation nationale. 
+:::
+
+Les stations sont situées sur des cours d'eau dont les rangs de Strahler sont compris entre 1 et 5.
+
+#### Occupation du sol
+
+
+```{r graph_ESM, fig.width = 7.5, fig.height=3, dpi=300}
+graph_CLC_ESM <- graph_CLC(data=stations_CLC,
+                          nom_HER2 ="TC-Eure-Seine Maritime" )
+
+graph_CLC_ESM
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 45 : Proportion des surfaces occupées par les différentes classes d'occupation du sol de niveau 2 autour des 16 stations de l'HER2 : « TC-Eure-Seine Maritime ».
+:::
+
+D’après la **figure 45**, l'occupation du sol autour des stations de l'HER2 : « TC-Eure-Seine Maritime » est dominée par les milieux agricoles, qui représentent près de 59% de la surface. Les forêts occupent également une part importante du territoire (27.9%). Les surfaces urbanisées sont plus présentes que dans les HER2 précédemment étudiés mais représentent une part limité de la surface (9%).
+
+
+#### Pressions et probabilités d'altération
+
+Le taux d’agriculture intensive est compris entre 35 et 70%, traduisant une forte influence des activités agricoles.
+Le taux de boisement à 10m est majoritairement compris entre 10 et 55%, traduisant des ripisylves peu développées autour des stations. Les taux de boisement à 60 m sont plus faibles, compris entre 5 et 45%, bien que la station « Le Rouloir à Conches-en-Ouche 2 » présente une valeur plus élevée de 78%. L’imperméabilisation des bassins versants est majoritairement faible mais dépasse les 10% pour deux stations.La rectitude du tracé varie fortement entre stations, avec des valeurs allant de 12% ( pour la station « L’Epte à Fourges 1 » ) à 100% ( station « La Rançon à Saint-Wandrille-Rançon 2 ». Enfin, le taux d’aménagement du lit mineur est également très variable entre les USRA et atteint localement des valeurs très élevées, notamment pour les stations « Le Cailly à le Houlme 1 » et « La Rivière du Commerce à Lillebonne 3 » suggérant une influence des aménagements anthropiques sur certaines USRA.
+Les probabilités d’altération mettent en évidence une forte dégradation des composantes morphologiques et des composantes de la continuité écologique.
+
+
+```{r graph_pressions_ESM, fig.width=13, fig.height = 9.5, dpi=300}
+histo_ESM<- graph_pression(data=CARHYCE_usra_amont_pressions,
+                           nom_HER2 = "TC-Eure-Seine Maritime" )
+
+histo_ESM
+```
+
+::: {custom-style="TitresFigures"}
+Figure 46 : Distribution des indicateurs de pression calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2 : « TC-Eure-Seine Maritime », selon les données PRHYMO 2024.
+:::
+
+
+```{r graph_alteration_ESM, fig.width=13, fig.height = 6.5, dpi=300}
+plot_ESM<-graph_alteration (data=CARHYCE_usra_amont_alteration,
+                        nom_HER2 ="TC-Eure-Seine Maritime"  )
+
+plot_ESM
+```
+
+::: {custom-style="TitresFigures"}
+Figure 47 : Classe d'altération la plus probable pour chaque indicateur, calculés pour les USRA associées aux stations étudiées (USRA + USRA amont) dans l'HER2 : « TC-Eure-Seine Maritime », selon les données PRHYMO 2024. La classe d'altération la plus probable correspond à celle dont le pourcentage est le plus élevé, ou à la classe la plus pénalisante dans le cas où le pourcentage le plus élevé est attribué à plusieurs classes.
+:::
+
+
+### 2- Indicateur hydromorphologique CARHYCE (IHC)
+
+Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_HER2$annee_min[amplitude_HER2$NomHER2_modif == "TC-Eure-Seine Maritime"]` et `r amplitude_HER2$annee_max[amplitude_HER2$NomHER2_modif == "TC-Eure-Seine Maritime"]` .
+
+
+```{r distrib_IHC_ESM, fig.width=7, fig.height = 2.2, dpi=200}
+distrib_IHC_ESM <- graph_distrib_indices_HER2_reseaux(
+  data = data_valo_HER2_modif,
+  var_indice= "IHC",
+  nom_HER2= "TC-Eure-Seine Maritime",
+  table_bornes =bornes_IHC,
+  lib_axe_y ="Note IHC"
+)
+distrib_IHC_ESM
+```
+
+::: {custom-style="TitresFigures"}
+Figure 48 : Distribution des notes d'écart IHC de l'HER2 : « TC-Eure-Seine Maritime », en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+Les classes des notes d'écart IHC les plus représentées dans l'HER2 : « TC-Eure-Seine Maritime » sont **« Ecart faible »** et **« Ecart moyen »**. 3 valeurs d'IHC n'ont pas pu étre calculées dans cet HER2, à cause de données de Rispisylve et de diversité du substrat manquantes.
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 23 : Liste des stations de l'HER2 : « TC-Eure-Seine Maritime » ayant une note d'écart IHC supérieure ou égale à 0.35 (= Ecart moyen).
+:::
+
+```{r table_extremes_IHC_ESM}
+table_extremes_IHC_ESM <- mef_table_sta_extremes_indice(
+  data = data_valo_HER2_modif,
+  nom_HER2= "TC-Eure-Seine Maritime",
+  var_indice="IHC",
+  var_classe_indice="Classe IHC"
+)
+
+table_extremes_IHC_ESM
+```
+
+
+### 3- Métriques de l'IHC
+
+L'IHC prend en compte 6 métriques qui n'ont pas le même poids dans son calcul, certaines étant plus structurantes et plus révélatrices du bon fonctionnement hydromorphologique des stations.
+Ainsi, la géométrie du lit représente 25% de la note finale. La diversité des formes et la diversité du substrat contribuent chacune à hauteur de 20%. La ripisylve compte pour 15% de la note IHC et enfin la présence d'habitats caractéristiques et l'artificialité des berges représentent chacun 10% de l'IHC.
+
+Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux métriques qui le constituent. Il faut noter qu'une note élevée pour une de ces 6 métriques traduit un écart important à la référence.
+
+
+```{r metriques_ihc_ESM, fig.width=12, fig.height = 5.7, dpi=300}
+graph<- graph_metriques_IHC_HER2(
+  data_long = metriques_IHC_HER2_long,
+  Nom_HER2="TC-Eure-Seine Maritime",
+  bornes_indice = bornes_metriques_IHC
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 49 : Distribution des notes obtenues pour les métriques de l'IHC, pour l'HER2 : « TC-Eure-Seine Maritime » en distinguant les stations utilisées ou non comme références dans les modèles. La liste des stations et leurs résultats pour chaque métrique sont disponibles ci dessous.
+:::
+
+On observe sur la **Figure 49** que les valeurs maximales sont atteintes pour les métriques Géométrie du lit, Diversité des formes, Présence d'habitats caractéristiques et Artificialité des berges. Cependant ce ne sont pas toujours les mêmes stations qui sont associées à ces valeurs maximales. Il y a une forte variabilite entre les station pour l'ensemble des 6 métriques.
+La note IHC la plus élevée est obtenue pour la station « Le Rouloir à Conches-en-Ouche 2 » qui présente des écart importants aux références pour les métriques Géométrie du lit, Diversité des formes et Ripisylve. 
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 24 : Résultats d'IHC et de ses métriques pour les stations de l'HER2 : « TC-Eure-Seine Maritime », rangés par département et notes IHC croissants.
+:::
+
+```{r table_resume_ESM}
+table_resume <- mef_table_stations_note(
+  data=data_valo_HER2_modif,
+  nom_HER2 = "TC-Eure-Seine Maritime"
+)
+
+table_resume
+```
+
+
+\newpage
+#### Géométrie du lit
+
+L'évaluation de la géométrie du lit repose sur l'Indicateur Morphologique global (IMG) qui est construit à partir de 6 paramètres dont les mesures sont comparées à des modèles de référence régionaux.
+
+La **Figure 50** présente la distribution des valeurs obtenues pour ces 6 métriques dans l'HER2 : « TC-Eure-Seine Maritime » par rapport à la tendance du modèle de référence utilisé et le tableau 13 présente l'écart standardisé de la valeur obtenue pour chaque station par rapport à la tendance du modèle de référence.
+
+
+```{r metriques_IMG_ESM, fig.width=12, fig.height = 6, dpi=300}
+graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+                              nom_HER2 = "TC-Eure-Seine Maritime",
+                              data_prediction_armoricain = pred_armoricain,
+                              data_prediction_TC = pred_tables_calcaires)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 50 : Relation entre les 6 métriques de géométrie du lit et la surface du bassin versant pour les stations de l'HER2 : « TC-Eure-Seine Maritime ». La forme des points indique le département de la station et la présence d'un contour noir épais indique que la station est utilisée comme référence dans les modèles. Les points sont colorés en fonction du modèle de référence utilisé. Enfin, les droites correspondent aux tendances des modèles de référence.
+:::
+
+Pour chacune des 6 métriques intervenant dans le calcul de la Géométrie du lit, les valeurs observées dans l'HER2  : « TC-Eure-Seine Maritime » présentent une dispersion importante autour de la tendance du modèle de référence TABLES CALCAIRES. En effet, pour l'ensemble des métriques, des écarts standardisés supérieurs à ±2 sont observés, pouvant même dépasser ±3 pour certaines stations.
+
+On constate également que pour les métriques « Profondeur maximum QB » et « Profondeur moyenne des mouilles », la majorité des valeurs de l'HER2 : « TC-Eure-Seine Maritime » se situent en-dessous de la courbe de tendance et les stations présentant les écart standardisés les plus grand sont « La rivière du commerce à Lillebonne 3 » et « Le Rouloir à Conches-en-Ouche 2 ». A l'inverse, pour les métriques « Pente ligne d'eau » et « Rapport largeur/profondeur QB », la majorité des valeurs se situent au-dessus de la tendance du modèle de référence.
+
+
+\newpage
+::: {custom-style="TitreTableaux"}
+Tableau 25 : Sélection des 5 stations présentant les écarts les plus importants aux tendances de référence pour chaque paramètre de l'IMG.
+:::
+
+```{r table_extrem_ESM}
+table <- table_extreme_parametre(data=residus_IMG_HER2,
+                                       nom_HER2="TC-Eure-Seine Maritime",
+                                     nb_extreme=5)
+
+table
+```
+
+#### Diversité des formes (Dfor)
+
+La diversité des formes est évaluée différemment selon la pente du cours d'eau. En effet, « dans les cours d'eau à relativement faible pente, les lits présentent en théorie des alternances de seuils et de mouilles alors que, lorsque la pente s'accentue, on trouve plutôt des lits plats ou des lits à step-pool » (Gob et al. 2025).
+
+3 limites de pentes ont été définies pour le calcul de la métrique Dfor :
+
+- **Pente < 0.02 m/m** pour les lits à seuils-mouille ;
+- **0.02 ≤ pente < 0.05 m/m** pour les lits plats ;
+- **Pente ≥ 0.05 m/m** pour les lits à step-pool.  
+
+Pour les cours d'eau dont la pente est inférieure à 0.02 m/m, Dfor est calculée à partir du nombre d'alternance de faciès simplifiés et du nombre de couples seuil-mouille observés.  
+
+Lorsque la pente est comprise entre 0.02 m/m et 0.05 m/m, Dfor repose sur la submergence relative du tronçon évalué ainsi que sur la proportion de rapides présents sur la station.  
+
+Enfin, pour les cours d'eau dont la pente est supérieure à 0.05 m/m, Dfor est déterminée à partir de la submergence relative du tronçon évalué et de la proportion de chutes observées.  
+
+
+```{r metriques_Dfor_ESM, fig.width=12, fig.height = 4, dpi=300}
+graph <- graph_metriques_Dfor(
+  data_long = metriques_Dfor_HER2_long,
+  nom_HER2= "TC-Eure-Seine Maritime",
+  bornes_indice = bornes_Dfor
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 51 : Distribution des métriques prises en compte dans le calcul de la Diversité des formes des stations de l'HER2 : « TC-Eure-Seine Maritime », en distinguant les stations utilisées ou non comme références dans les modèles. 
+:::
+
+La **Figure 51** permet de visualiser la distribution des résultats obtenus pour les paramètres intervenant dans le calcul de la métrique « Diversité des formes ». L'ensemble des stations de l'HER2 : « TC-Eure-Seine Maritime » possède des pentes de ligne d'eau inférieures à 0,02 m/m, soit 20 ‰. Dans cette situation, le calcul de la métrique Dfor repose donc sur le nombre d'alternance de faciès et le nombre de couples seuil-mouille. 
+
+3 stations apparaissent très dégradées au regard de cette métrique. En effet, les stations « Le Rouloir à Conches-en-Ouche 2 », « La Lévrière à Neaufles-Saint-Martin 1 » et « La Rivière du Commerce à Lillebonne 3 » sont associées à 0 alternances de faciès et 0 couples seuil-mouilles et donc à une note Dfor de 20. Traduisant ainsi une alternance nulle de formes du lit et de faciès d’écoulement.
+
+::: {custom-style="TitreTableaux"}
+Tableau 26 : Résultats des métriques de Dfor obtenus pour les stations de l'HER2 : « TC-Eure-Seine Maritime ».
+:::
+
+```{r table_dfor_ESM}
+table_res_Dfor <- flextable_Dfor(data=data_valo_HER2_modif,
+                                 nom_HER2 = "TC-Eure-Seine Maritime")
+
+table_res_Dfor
+```
+
+
+
+#### Diversité du substrat
+
+```{r ggtern_ESM, fig.width=12, fig.height = 6, dpi=300}
+graph_granulo <- graph_granulo_HER2(
+  data= data_valo_HER2_modif,
+  Nom_HER2 = "TC-Eure-Seine Maritime"
+)
+
+graph_granulo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 52 : Triangle granulométrique présentant les proportions de fractions granulométriques pour l'HER2 : « TC-Eure-Seine Maritime ». Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+:::
+
+D’après la **Figure 52**, la composition granulométrique des stations de l'HER2 : « TC-Eure-Seine Maritime » est caractérisée par un taux de fines majoritairement compris entre 10 et 50%, bien que 2 stations présentent des taux de fines très élevés, de 68% pour la station « Le Héron au Héron 1 » et 100% pour la station « La Rivière du Commerce à Lillebonne 3 ». On constate également une forte présence des fractions gravier-cailloux (50 à 90%). A l'inverse, les fractions de blocs et rochers (>128 mm) sont peu représentées (moins de 20%).
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 27 : Taux de fine et note de mobilité du substrat (MobSub) obtenu pour les stations de l'HER2 : « TC-Eure-Seine Maritime ».
+:::
+
+```{r table_fines_ESM}
+table_pct_fines_max <- flextable_fines( data=data_valo_HER2_modif,
+                                        nom_HER2 = "TC-Eure-Seine Maritime")
+
+table_pct_fines_max
+```
+
+
+#### Ripisylve
+
+La **Figure 53** présente la distribution des valeurs obtenues pour les deux paramètres pris en compte dans le calcul de la métrique « Ripisylve ». 
+
+```{r graph_ripisylve_ESM, fig.width=12, fig.height = 4.5, dpi=300}
+graph <- graph_metriques_Rip(
+  data_long = metriques_Rip_HER2_long,
+  nom_HER2 ="TC-Eure-Seine Maritime",
+  bornes_indice = bornes_Rip
+)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 53 : Distribution des résultats obtenus pour les métriques « Score ripisylve » et « Taux de végétation naturelle » pour l'HER2 : « TC-Eure-Seine Maritime ».
+:::
+
+Pour l'HER2 : « TC-Eure-Seine Maritime », 7 valeurs de score Ripisylve n'ont pas pu être calculées. Les 16 scores disponibles sont compris entre 0.16 et 0.87, la valeur la plus faible étant obtenue pour la station « La Muance à Moult 1 ».
+Les taux de végétation naturelles varient quant à eux entre 0.70 et 1. Les stations « La Vie à Coupesarte 1 » et « La Muance à Moult 1 » présentent les valeurs les plus faibles.
+La station « La Muance à Moult 1 » est ainsi associée à la valeur la plus élevée pour la métrique Ripisylve, traduisant une ripisylve peu couvrante et constituée de peu d'especes autochtones.
+Etant donné la faible dispersion des valeurs du paramètre taux de végétation naturelle, il semble que le paramètre score ripisylve soit le plus pénalisant dans le calcul de la métrique Ripisylve.
+
+::: {custom-style="TitreTableaux"}
+Tableau 28 : Résultats des paramètres pris en compte dans la calcul de la note Ripisylve obtenus pour les stations de l'HER2-54 : « TC-Nord Loire-Perche ».
+:::
+
+```{r table_rip_ESM}
+table_res_rip <- flextable_Rip (data= data_valo_HER2_modif,
+                                nom_HER2 ="TC-Eure-Seine Maritime" )
+table_res_rip
+```
+
+
+
+\newpage
+## e. HER2-35 : « Pays de Bray »
+
+### 1- Présentation de l'HER2
+
+
+```{r carte_HER2_35, fig.width=11, fig.height = 5, dpi=400}
+carte <- creer_carte_HER2_modif (data = data_valo_HER2_modif,
+                                 table_HER2_regroup = HER2_regroup,
+                                 nom_HER2 = "Pays de Bray")
+
+carte
+```
+
+::: {custom-style="TitresFigures"}
+Figure 54 : Périmètre de l'HER2-35 : « Pays de Bray » et localisation de la station étudiée.
+:::
+
+
+L'HER2-35 : « Pays de Bray » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "Pays de Bray"]` station, « La Rivière de Mésangueville à Dampierre-en-Bray 2 », qui n'est pas utilisée comme référence dans les modèles.
+
+La station étudiée est située sur un cours d'eau dont le rang de Strahler est 3, et l'USRA à laquelle elle est associée mesure 1986 m.
+
+#### Occupation du sol
+
+
+```{r graph_35, fig.width = 7.5, fig.height=3, dpi=300}
+graph_CLC_35 <- graph_CLC(data=stations_CLC,
+                          nom_HER2 ="Pays de Bray" )
+
+graph_CLC_35
+```
+
+
+::: {custom-style="TitresFigures"}
+Figure 55 : Proportion des surfaces occupées par les différentes classes d'occupation du sol de niveau 2 autour de la station de l'HER2-35 : « Pays de Bray » .
+:::
+
+D’après la **figure 55**, l'occupation du sol autour de la station de l'HER2-35 : « Pays de Bray »  est dominée par les milieux agricoles, avec 53.3% de prairies agricoles et 43.5% de terres arables.
+
+
+#### Pressions et probabilités d'altération
+
+L'USRA associée à la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray » est caractérisé par une densité importante de haies et une valeur de rectitude du tracé du cours d'eau de 10% moyenne. 
+Les probabilités d'altération mettent en évidence une forte dégradation des composantes morphologiques et de la continuité biologique pour les amphihalins.
+
+
+```{r pression_35}
+  var_pression <- c(
+    "agribv_v",
+    "dobs2_v",
+    "haies_v",
+    "imper_v",
+    "obsmax2_v",
+    "rectitud_v",
+    "sensisol_v",
+    "txamg_v",
+    "veget10_v",
+    "veget60_v"
+  )
+
+data_pression_BRAY <- CARHYCE_usra_amont_pressions %>% 
+  filter(NomHER2_modif=="Pays de Bray") %>% 
+  select(
+         SME_LB_STATION_MESURE_EAUX_SURFACE,
+         all_of(var_pression)) %>% 
+  st_drop_geometry() %>% 
+  rename(
+    "Taux agriculture intensive BV (%)" = "agribv_v",
+    "Densité d'obstacle autour de l'USRA (km-1)" = "dobs2_v",
+    "Densité de haies dans le BV (km/km²)" =  "haies_v",
+    "Taux d'imperméabilisation du BV (%)" = "imper_v",
+    "Hauteur max obstacles autour USRA (m)" = "obsmax2_v",
+    "Rectitude du tracé en plan du CE (%)" = "rectitud_v",
+    "Sensibilité des sols à l'érosion" = "sensisol_v",
+    "Taux d'amménagement à \ncoté du lit mineur (%)" = "txamg_v",
+    "Taux de boisement à 10 m (%)" = "veget10_v",
+    "Taux de boisement à 60 m (%)"="veget60_v") %>% 
+  pivot_longer(cols=all_of(2:11),
+               values_to = "Valeur pression",
+               names_to="Pression") %>% 
+  mutate(classe= c("faible","aucun", "fort","faible", "aucun","faible","faible","faible","faible","très faible"),
+         `Valeur pression`= round(`Valeur pression`, 2),
+         `Valeur pression` = ifelse(
+            is.nan(`Valeur pression`),
+            NA,
+            `Valeur pression`
+          )) 
+```
+
+::: {custom-style="TitreTableaux"}
+Tableau 29 : Indicateurs de pressions calculés pour l'USRA associée à la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray », selon les données PRHYMO 2024.
+:::
+
+```{r}
+grouped_data_pression <- flextable::as_grouped_data(
+    data_pression_BRAY,
+    groups = "SME_LB_STATION_MESURE_EAUX_SURFACE"
+  )
+table<- flextable::flextable(grouped_data_pression) %>%
+    flextable::set_header_labels(values = c(SME_LB_STATION_MESURE_EAUX_SURFACE = "Station")) %>% 
+    colformat_num(
+        na_str = " - ") %>% 
+    flextable::fontsize(size = 7, part="body") %>%
+    flextable::fontsize( size = 7, part = "header") %>% 
+    flextable::bold(part = "header") %>% 
+    flextable::line_spacing(space = 1, part = "all") %>%
+    flextable::width(j = "SME_LB_STATION_MESURE_EAUX_SURFACE", width = 3) %>%
+    flextable::width(j = "Valeur pression", width = 1) %>%
+    flextable::width(j = "Pression", width = 2) %>% 
+    flextable::padding(
+      padding = 1.1,
+      part = "all"
+    )%>% 
+    flextable::align(
+      align = "left",
+      part = "all"
+    )
+
+table
+```
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 30 : Classe d'altération la plus probable pour chaque indicateur, calculés pour l'USRA associée à la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray », selon les données PRHYMO 2024.
+:::
+
+```{r alteration_35}
+var_alteration <- c(
+  "hyd_dyn_cl",
+  "hyd_qte_cl",
+  "hyd_mes_cl",
+  "con_lat_cl",
+  "con_amp_cl",
+  "con_pro_cl",
+  "con_sed_cl",
+  "mor_pll_cl",
+  "mor_riv_cl",
+  "mor_ssl_cl"
+)
+
+data_alteration_BRAY <- CARHYCE_usra_amont_alteration %>% 
+  filter(NomHER2_modif=="Pays de Bray") %>% 
+  select(
+         SME_LB_STATION_MESURE_EAUX_SURFACE,
+         all_of(var_alteration)) %>% 
+  st_drop_geometry() %>% 
+   rename(
+    "Hydrologie-Dynamique" = "hyd_dyn_cl",
+    "Hydrologie-Quantité" =  "hyd_qte_cl",
+   "Hydrologie-Connexion aux ME souterraines" =   "hyd_mes_cl",
+    "Continuité latérale" = "con_lat_cl",
+    "Continuité biologique pour les amphihalins" = "con_amp_cl",
+    "Continuité biologique de proximité" = "con_pro_cl",
+    "Continuité sédimentaire" = "con_sed_cl",
+    "Morphologie-Variation profondeur et largeur du lit" =  "mor_pll_cl",
+    "Morphologie structure de la rive" = "mor_riv_cl",
+   "Morphologie-Structure et substrat du lit" = "mor_ssl_cl") %>% 
+  pivot_longer(cols=all_of(2:11),
+               values_to = "Probabilité d'altération",
+               names_to="Paramètre") 
+
+grouped_data_alteration <- flextable::as_grouped_data(
+    data_alteration_BRAY,
+    groups = "SME_LB_STATION_MESURE_EAUX_SURFACE"
+  )
+
+table<- flextable::flextable(grouped_data_alteration) %>% 
+    flextable::set_header_labels(values = c(SME_LB_STATION_MESURE_EAUX_SURFACE = "Station")) %>% 
+    flextable::fontsize(size = 7, part="body") %>%
+    flextable::fontsize( size = 7, part = "header") %>% 
+    flextable::bold(part = "header") %>% 
+    flextable::line_spacing(space = 1, part = "all") %>%
+    flextable::width(j = "SME_LB_STATION_MESURE_EAUX_SURFACE", width = 3) %>%
+    flextable::width(j = "Probabilité d'altération", width = 1.2) %>%
+    flextable::width(j = "Paramètre", width = 2.5) %>% 
+    flextable::padding(
+      padding = 1.1,
+      part = "all"
+    )%>% 
+    flextable::align(
+      align = "left",
+      part = "all"
+    )
+
+table
+```
+
+\newpage
+
+### 2- Indicateur hydromorphologique CARHYCE (IHC)
+
+Le résultats IHC étudié correspond à une opération de `r amplitude_HER2$annee_max[amplitude_HER2$NomHER2_modif == "Pays de Bray"]`.
+
+```{r distrib_IHC_35, fig.width=7, fig.height = 2.2, dpi=200}
+distrib_IHC_35 <- graph_distrib_indices_HER2_reseaux(
+  data = data_valo_HER2_modif,
+  var_indice= "IHC",
+  nom_HER2= "Pays de Bray",
+  table_bornes =bornes_IHC,
+  lib_axe_y ="Note IHC"
+)
+distrib_IHC_35
+```
+
+::: {custom-style="TitresFigures"}
+Figure 56 : Note d'écart IHC obtenue pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ».
+:::
+
+La note d'écart IHC obtenue pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » correspond à la classe **« Ecart faible »**.
+<br>
+
+
+### 3- Métriques de l'IHC
+
+L'IHC prend en compte 6 métriques qui n'ont pas le même poids dans son calcul, certaines étant plus structurantes et plus révélatrices du bon fonctionnement hydromorphologique des stations.
+Ainsi, la géométrie du lit représente 25% de la note finale. La diversité des formes et la diversité du substrat contribuent chacune à hauteur de 20%. La ripisylve compte pour 15% de la note IHC et enfin la présence d'habitats caractéristiques et l'artificialité des berges représentent chacun 10% de l'IHC.
+
+Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux métriques qui le constituent. Il faut noter qu'une note élevée pour une de ces 6 métriques traduit un écart important à la référence.
+
+
+```{r metriques_ihc_35, fig.width=12, fig.height = 5.7, dpi=300}
+graph<- graph_metriques_IHC_HER2(
+  data_long = metriques_IHC_HER2_long,
+  Nom_HER2="Pays de Bray",
+  bornes_indice = bornes_metriques_IHC
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 57 : Notes obtenues pour les métriques de l'IHC, pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ».
+:::
+
+On observe sur la **Figure 57** que la métrique la plus pénalisante dans le calcul de la note IHC de la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » est la Diversité du substrat.
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 31 : Résultats d'IHC et de ses métriques pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray », rangés par notes IHC croissants.
+:::
+
+```{r table_resume_35}
+table_resume <- mef_table_stations_note(
+  data=data_valo_HER2_modif,
+  nom_HER2 = "Pays de Bray"
+)
+
+table_resume
+```
+
+
+\newpage
+#### Géométrie du lit
+
+L'évaluation de la géométrie du lit repose sur l'Indicateur Morphologique global (IMG) qui est construit à partir de 6 paramètres dont les mesures sont comparées à des modèles de référence régionaux.
+
+La **Figure 58** présente la distribution des valeurs obtenues pour ces 6 métriques pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray », par rapport à la tendance du modèle de référence utilisé et le tableau 13 présente l'écart standardisé de la valeur obtenue pour chaque station par rapport à la tendance du modèle de référence.
+
+
+```{r metriques_IMG_35, fig.width=12, fig.height = 6, dpi=300}
+graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+                              nom_HER2 = "Pays de Bray",
+                              data_prediction_armoricain = pred_armoricain,
+                              data_prediction_TC = pred_tables_calcaires)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 58 : Relation entre les 6 métriques de géométrie du lit et la surface du bassin versant pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ». La forme des points indique le département de la station et la présence d'un contour noir épais indique que la station est utilisée comme référence dans les modèles. Les points sont colorés en fonction du modèle de référence utilisé. Enfin, les droites correspondent aux tendances des modèles de référence.
+:::
+
+La station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » présente des écarts importants aux tendances de référence pour 2 métriques. En effet, la valeur obtenue pour la métrique « Pente ligne d'eau » est supérieure à celle attendue selon le modèle de référence. La obtenue pour le « Rapport largeur/profondeur QB » est quant à elle inférieure à celle attendue selon le modèle de référence.
+
+\newpage
+::: {custom-style="TitreTableaux"}
+Tableau 32 : Ecarts aux tendances de référence pour chaque paramètre de l'IMG, pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ».
+:::
+
+```{r table_extrem_35}
+table <- table_extreme_parametre(data=residus_IMG_HER2,
+                                       nom_HER2="Pays de Bray",
+                                     nb_extreme=5)
+
+table
+```
+
+#### Diversité des formes (Dfor)
+
+La diversité des formes est évaluée différemment selon la pente du cours d'eau. En effet, « dans les cours d'eau à relativement faible pente, les lits présentent en théorie des alternances de seuils et de mouilles alors que, lorsque la pente s'accentue, on trouve plutôt des lits plats ou des lits à step-pool » (Gob et al. 2025).
+
+3 limites de pentes ont été définies pour le calcul de la métrique Dfor :
+
+- **Pente < 0.02 m/m** pour les lits à seuils-mouille ;
+- **0.02 ≤ pente < 0.05 m/m** pour les lits plats ;
+- **Pente ≥ 0.05 m/m** pour les lits à step-pool.  
+
+Pour les cours d'eau dont la pente est inférieure à 0.02 m/m, Dfor est calculée à partir du nombre d'alternance de faciès simplifiés et du nombre de couples seuil-mouille observés.  
+
+Lorsque la pente est comprise entre 0.02 m/m et 0.05 m/m, Dfor repose sur la submergence relative du tronçon évalué ainsi que sur la proportion de rapides présents sur la station.  
+
+Enfin, pour les cours d'eau dont la pente est supérieure à 0.05 m/m, Dfor est déterminée à partir de la submergence relative du tronçon évalué et de la proportion de chutes observées.  
+
+
+```{r metriques_Dfor_35, fig.width=12, fig.height = 4, dpi=300}
+graph <- graph_metriques_Dfor(
+  data_long = metriques_Dfor_HER2_long,
+  nom_HER2= "Pays de Bray",
+  bornes_indice = bornes_Dfor
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 59 : Résultats obtenus pour les métriques prises en compte dans le calcul de la Diversité des formes pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ».
+:::
+
+La **Figure 59** permet de visualiser les résultats obtenus pour les paramètres intervenant dans le calcul de la métrique « Diversité des formes ». La station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » possède une pente de ligne d'eau inférieures à 0,02 m/m, soit 20 ‰. Dans cette situation, le calcul de la métrique Dfor repose donc sur le nombre d'alternance de faciès et le nombre de couples seuil-mouille. 
+
+La station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » présente 10 alternance de faciès et 2 couples seuil-mouille.
+Le nombre de couples seuil-mouille apparaît être la métrique pénalisante dans le calcul de la métrique Dfor. Cela indique que la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » présente un nombre de couples seuil-mouille plus faible que celui attendu par rapport à la situation de référence. 
+
+
+
+#### Diversité du substrat
+
+```{r ggtern_35, fig.width=12, fig.height = 6, dpi=300}
+graph_granulo <- graph_granulo_HER2(
+  data= data_valo_HER2_modif,
+  Nom_HER2 = "Pays de Bray"
+)
+
+graph_granulo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 60 : Triangle granulométrique présentant les proportions de fractions granulométriques pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ». Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+:::
+
+D’après la **Figure 60**, la composition granulométrique de la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » est caractérisée par un taux de fines élevé (55%) et une présence importante des fractions gravier-cailloux (40%). A l'inverse, les fractions de blocs et rochers (>128 mm) sont peu représentées (moins de 10%).
+<br>
+
+::: {custom-style="TitreTableaux"}
+Tableau 33 : Taux de fine et note de mobilité du substrat (MobSub) obtenu pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ».
+:::
+```{r table_fines_35}
+table_pct_fines_max <- flextable_fines( data=data_valo_HER2_modif,
+                                        nom_HER2 = "Pays de Bray")
+
+table_pct_fines_max
+```
+
+#### Ripisylve
+
+La **Figure 61** présente la distribution des valeurs obtenues pour les deux paramètres pris en compte dans le calcul de la métrique « Ripisylve ». 
+
+```{r graph_ripisylve_35, fig.width=12, fig.height = 4.5, dpi=300}
+graph <- graph_metriques_Rip(
+  data_long = metriques_Rip_HER2_long,
+  nom_HER2 ="Pays de Bray",
+  bornes_indice = bornes_Rip
+)
+
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 61 : Résultats obtenus pour les métriques « Score ripisylve » et « Taux de végétation naturelle »pour la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » de l'HER2-35 : « Pays de Bray ».
+:::
+
+La station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » présente un score ripisylve de 0.6 et un taux de végétation naturel égal à 1. Le score ripisylve apparaît être la métrique pénalisante dans le calcul de la métrique Ripisylve. Cela indique que la station « La Rivière de Mésangueville à Dampierre-en-Bray 2 » présente un volume de végétation autour du lit plus faible que celui attendu en situation de référence.
+
+
