@@ -1,0 +1,149 @@
+---
+title: "3_Preparation_donnees_CLC"
+output: html_document
+---
+
+```{r}
+library(sf)
+library(dplyr)
+library(readxl)
+```
+
+
+```{r}
+stations <- st_read(here::here("Data/clean_data", 
+                               "stations_HER_str.gpkg")) %>% 
+  select(
+        Code_station_SANDRE,
+        SME_LB_STATION_MESURE_EAUX_SURFACE,
+        SME_NOM_ENTITE_HYDROGRAPHIQUE,
+        SME_CD_DEPARTEMENT,
+        Libelle_bassin,
+        Libelle_departement,
+        reseau,
+        CODEHER_1,
+        CdHER2,
+        NomHER2,
+        STRA_CORR,
+        geom
+      ) %>% 
+  mutate(
+      NomHER2_modif = case_when(
+        NomHER2 =="Pays de Caen" ~ "Nord Manche-Calvados",
+        NomHER2 =="Cotentin est" ~ "Nord Manche-Calvados",
+        NomHER2 =="TC-aureole cretace" ~ "TC-Eure-Seine Maritime",
+        NomHER2 =="TC - Hte Normandie Picardie" ~ "TC-Eure-Seine Maritime",
+        TRUE ~ NomHER2
+      ),
+      CdHER2=as.character(CdHER2),
+      CdHER2_modif = case_when(
+        CdHER2 =="30" ~ "30-37",
+        CdHER2 =="37" ~ "30-37",
+        CdHER2 =="38" ~ "38-57",
+        CdHER2 =="57" ~ "38-57",
+        TRUE ~ CdHER2
+      ))
+
+```
+
+# Préparer les données d'occupation du sol à partir des données Corine Land Cover
+
+
+```{r}
+clc_NOR <- st_read("R:/SIG/DR/REFERENTIEL/CORINE_LAND_COVER/CLC_2018/CLC_2018_Normandie.gpkg")
+clc_legend <- read_excel("R:/SIG/DR/REFERENTIEL/CORINE_LAND_COVER/CLC_2018/Legend/clc_legend.xls")
+```
+
+```{r}
+clc_NOR2 <- clc_NOR %>% 
+  left_join(clc_legend %>% 
+              select(CLC_CODE,
+                     LABEL2,
+                     RGB),
+            by=c("code_18"="CLC_CODE"))
+```
+
+
+```{r}
+# Création des buffers de 2500 m
+stations_buffer <- st_buffer(stations, dist = 2500)
+
+# Identifiant unique des stations
+stations_buffer <- stations_buffer %>%
+  mutate(id_station = row_number())
+
+# Intersection buffer × CLC
+inter_clc <- st_intersection(
+  stations_buffer %>% select(id_station),
+  clc_NOR2
+)
+
+# Surface de chaque polygone intersecté (m²)
+inter_clc <- inter_clc %>%
+  mutate(surface_ha = as.numeric(st_area(.)/ 10000)) %>% 
+  distinct()
+
+```
+
+
+```{r}
+surf_clc_station <- inter_clc %>%
+  st_drop_geometry() %>%
+  group_by(id_station,LABEL2) %>%
+  summarise(
+    surface_ha = round(sum(surface_ha),3),
+    .groups = "drop"
+  )
+
+surf_clc_station <- surf_clc_station %>%
+  group_by(id_station) %>%
+  mutate(
+    pct = 100 * surface_ha / sum(surface_ha)
+  ) %>%
+  ungroup()
+```
+
+```{r}
+stations_CARHYCE_CLC <- stations_buffer %>% 
+  left_join(
+    surf_clc_station,
+    by="id_station"
+  ) %>% 
+  distinct()
+```
+
+```{r}
+dico_clc_niv2 <- tibble::tribble(
+  ~label2_en, ~label2_fr, ~couleur,
+  "Urban fabric", "Zones urbanisées", "#E6004D",
+  "Industrial, commercial and transport units", "Zones industrielles ou commerciales et réseaux de communication", "#CC4DF2",
+  "Mine, dump and construction sites", "Mines, décharges et chantiers", "#A600CC",
+  "Artificial, non-agricultural vegetated areas", "Espaces verts artificialisés, non agricoles", "#FFA6FF",
+  "Arable land", "Terres arables", "#FFFFA8",
+  "Permanent crops", "Cultures permanentes", "#E68000",
+  "Pastures", "Prairies","#E6E64D",
+  "Heterogeneous agricultural areas", "Zones agricoles hétérogènes","#FFE6A6",
+  "Forests", "Forêts","#80FF00",
+  "Scrub and/or herbaceous vegetation associations", "Milieux à végétation arbustive et/ou herbacée", "#CCF24D",
+  "Open spaces with little or no vegetation", "Espaces ouverts, sans ou avec peu de végétation", "#E6E6E6",
+  "Inland wetlands", "Zones humides intérieures","#A6A6FF",
+  "Coastal wetlands", "Zones humides côtières","#CCCCFF",
+  "Inland waters", "Eaux continentales","#00CCF2",
+  "Marine waters","Eaux maritimes","#00FFA6",
+  "Maritime wetlands", "Zone humides maritimes", "#008EE7"
+
+)
+
+stations_CARHYCE_CLC <- stations_CARHYCE_CLC%>% 
+  left_join(dico_clc_niv2,
+            by=c("LABEL2"="label2_en"))
+```
+
+```{r}
+st_write(
+  stations_CARHYCE_CLC,
+  "../Data/clean_data/stations_CARHYCE_CLC.gpkg",
+  delete_dsn = TRUE
+)
+```
+

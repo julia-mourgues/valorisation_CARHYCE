@@ -19,7 +19,8 @@ Dans ce dossier, créer les dossiers suivants:<br>
 - Report <br>
 - Script <br>
 
-Dans le dossier **"Data"**, créer les sous-dossiers **"export_03"**, **"export_04"**, **qgis** et **"clean_data"**.  
+Dans le dossier **"Data"**, créer les sous-dossiers **"raw_data"** et **"clean_data"**
+Le dossier "raw_data" contient les sous-dossiers **"export_03"**, **"export_04"** et  **qgis** .  
 
 ## B. Téléchargement des données
 
@@ -51,7 +52,7 @@ Le téléchargement du fichier est lancé. Une fois télécharger sur l'ordinate
 
 # 2. Installation
 
-## A. Chargement des packages
+## A. Chargement des packages et fonctions
 ```{r chargement_packages, warning=FALSE, message=FALSE}
 library(tidyverse)
 library(readr)
@@ -62,10 +63,22 @@ library(writexl)
 library(sf)
 ```
 
+```{r chargement_fonctions}
+#charger l'ensemble des fichiers .R du dossier contenant les fonctions
+fichiers_R <- list.files(
+  here::here("R/preparation_tables"),
+  pattern = "\\.R$",
+  full.names = TRUE
+)
+
+invisible(lapply(fichiers_R, source))
+```
+
+
 ## B. Chargement des données
 ```{r}
 #chargement de la table contenant la liste des stations avec leurs données géographiques
-stations <- st_read(here::here("Data/qgis", 
+stations <- st_read(here::here("Data/raw_data/qgis", 
                                "stations_CARHYCE.gpkg")) %>% 
   mutate(
     #modifier le numéro de département lorsqu'on a 28
@@ -96,64 +109,73 @@ stations <- st_read(here::here("Data/qgis",
       TRUE ~reseau
     ))
 
+#Chargement des données géographiques des HER2
+her2 <- st_read(here::here("Data/raw_data/qgis", "Hydroecoregion2.gpkg")) %>% 
+  st_transform(st_crs(stations)) #mettre sur le meme systeme de coordonnées que notre table
 
-# charger les données du bassin Seine-Normandie
-export_03 <- read_delim("../Data/export_03/Operations_2026-10-14.csv", 
-                        delim = ";", 
-                        escape_double = FALSE, 
-                        trim_ws = TRUE,
-                        col_types = cols(.default = col_character()))
+#jointure spatiale pour récupérer les codes et noms des HER2 associées aux stations
+stations_2 <- stations %>% 
+  sf::st_join(her2 %>% 
+                select(CdHER2,
+                       NomHER2))
 
-# charger les données du bassin Loire-Bretagne
-export_04 <- read_delim("../Data/export_04/Operations_2026-10-14.csv", 
-                        delim = ";", 
-                        escape_double = FALSE, 
-                        trim_ws = TRUE,
-                        col_types = cols(.default = col_character()))
-
-#Table contenant les rangs de strahler des cours d'eau associés aux stations
-load("~/Git/valorisation_CARHYCE/Data/qgis/stations_strahler.Rdata")
-stations_strahler <- stations_strahler %>% 
-  mutate(
-        Code_station_SANDRE   = substr(code_sta_pp, 1, 8),
-        code_pp_poissons = substr(code_sta_pp, 10, 12))
+```
+```{r}
+export_04 <- lecture_dernier_fichier(chemin="../Data/raw_data/export_04")
+export_03 <- lecture_dernier_fichier(chemin="../Data/raw_data/export_03")
 ```
 
 
-## C. Arrangement des données 
 
-### a. Table contenant l'ensemble des données d'opérations réalisées sur les stations suivies.
+```{r}
+#Table contenant les rangs de strahler des cours d'eau associés aux stations
+#cette couche contient les rangs de strahler corrigés
+CE_strahler_corr <- st_read("R:/SIG/DR/IG_METIER/EAU/Strahler/stralherL93.shp")
+
+#pour chaque station, identifier le cours d'eau le plus proche et lui associer un indice
+id_proche <- st_nearest_feature(stations_2, CE_strahler_corr)
+
+#faire une jointure avec les info des cours d'eau et les stations
+STA_sthraler  <- stations_2 %>% 
+  bind_cols(
+    st_drop_geometry(CE_strahler_corr[id_proche, ])
+  )
+
+st_write(
+  STA_sthraler,
+  "../Data/clean_data/stations_HER_str.gpkg",
+  delete_dsn = TRUE
+)
+```
+
+## C. Préparation des tables
+
+### a. Ensemble des données d'opérations réalisées sur les stations suivies.
 ```{r}
 #Jointure des deux tables
-valo_operation <- bind_rows(export_03, export_04) %>% 
+data_valo_operation <- bind_rows(export_03, export_04) %>% 
   filter(`Code station` %in% stations$Code_station_SANDRE) %>% #garder les stations étudiées en Normandie
   distinct() %>%
   #jointure pour ajouter le code de dept, son nom et la localisation (geom)
   left_join(
-    stations %>%
+    STA_sthraler %>%
       select(
         Code_station_SANDRE,
+        SME_NOM_ENTITE_HYDROGRAPHIQUE,
         SME_CD_DEPARTEMENT,
+        Libelle_bassin,
         Libelle_departement,
         reseau,
+        CdHER2,
+        NomHER2,
+        STRA_CORR,
         geom
       ),
     by = c("Code station" = "Code_station_SANDRE")
-  ) %>% 
-  left_join(stations_strahler %>% 
-              st_drop_geometry() %>% 
-               select(C_HYD_CDO,
-                      GIGE_Sthr,
-                      LARGEUR,
-                      Code_station_SANDRE),
-             by=c("Code station" = "Code_station_SANDRE")) %>% 
-  mutate(
-        GIGE_Sthr=case_when(
-          `Code station`=="03246000" ~"1", #ajout à la main après avoir vérifié sur QGIS
-          TRUE~GIGE_Sthr))
+  ) 
 
 #Télécharger les données en local
-saveRDS(valo_operation,
+saveRDS(data_valo_operation,
         here("Data/clean_data", "data_valo_operation.rds"))
 ```
 La table contenant les données de valorisation est composée de plus de 100 variables dont les noms peuvent être abstrait.
@@ -175,81 +197,200 @@ Nous avons donc créé un dictionnaire expliquant ces variables. Il a été comp
 ```
 
 
-### b. Table contenant seulement la dernière opération pour chaque station.
+### b. Ensemble des données de la dernière opération pour chaque station.
 
 Dans le cadre de la valorisation des données, nous allons étudier seulement les dernières opérations réalisées sur nos stations. 
 On créé donc une table contenant seulement les dernieres opérations.
 
 ```{r}
-last_ope <- valo_operation %>% 
+# objet contenant les variables à transformer au format numérique
+cols_num <- c(
+  "IHC",
+  "Surface BV (km2)",
+  "GH",
+  "Dfor",
+  "Dsub",
+  "Hab",
+  "Rip",
+  "Art",
+  "Pente ligne d'eau (‰)",
+  "Nb alt",
+  "Nb s/m",
+  "Sub rel",
+  "Tx rap",
+  "Tx chu",
+  "MobSub",
+  "% fines",
+  "Tx vnat",
+  "Score ripisylve",
+  "Tx art",
+  "% graviers-cailloux",
+  "% blocs-rochers",
+  "D50 (mm)",
+  "IMG",
+  "Surface mouillée Qb (m2)",
+  "Largeur mouillée Qb (m)",
+  "Profondeur maximum Qb (m)",
+  "Rapport largeur/Profondeur Qb",
+  "Profondeur moyenne des mouilles (m)",
+  "Résidu standardisé modèle largeur mouillée Qb",
+  "Résidu standardisé modèle rapport largeur/profondeur Qb",
+  "Résidu standardisé modèle profondeur mouilles",
+  "Résidu standardisé modèle profondeur Qb",
+  "Résidu standardisé modèle pente ligne d'eau",
+  "Résidu standardisé modèle surface mouillée Qb"
+)
+
+data_valo_last_ope <- data_valo_operation %>% 
   mutate(
       `Date réalisation` = base::as.Date(
         `Date réalisation`)) %>%
   group_by(`Code station`) %>% 
-  filter(`Date réalisation`== max(`Date réalisation`)) #pour chaque code station , garder la dernière opération
+  filter(`Date réalisation`== max(`Date réalisation`)) %>% #pour chaque code station , garder la dernière opération 
+  ungroup() %>% 
+  select(`Identifiant opération`,
+         `Code station`,
+         `Localisation station de mesure`, 
+         `Code du point de prélèvement`,
+         SME_CD_DEPARTEMENT,
+         Libelle_departement,
+         CdHER2,
+         NomHER2,
+         geom,
+         reseau,
+         `Modèle référence IMG`,
+         `Station référence modèle`,
+          STRA_CORR,
+         `Date réalisation`,
+         `Classe IHC`,
+         `Classe écart IMG`,
+         all_of(cols_num)) %>% 
+  distinct() %>% 
+  mutate(
+    Station_ref = dplyr::case_when(
+        `Station référence modèle`=="1" ~ "OUI",
+        TRUE ~ "NON"
+        ),
+    Station_ref_lib = dplyr::case_when(
+        `Station référence modèle`=="1" ~ "ref_modele",
+        TRUE ~ "non_ref_modele"
+        ),
+    across(
+    all_of(cols_num),
+    ~ as.numeric(gsub(",", ".", .x))
+  ))
 
 #Télécharger la table
-saveRDS(last_ope,
+saveRDS(data_valo_last_ope,
         here("Data/clean_data", "data_valo_last_ope.rds"))
 ```
 
-### c. Table contenant les résultats d'IHC et de ses métriques pour la dernière opération de chaque station
-```{r}
-IHC_metriques <- last_ope %>% 
-  select(`Identifiant opération`,
-         `Code station`,
-         `Localisation station de mesure`, 
-         `Code du point de prélèvement`,
-         SME_CD_DEPARTEMENT,
-         Libelle_departement,
-         geom,
-         reseau,
-         `Modèle référence IMG`,
-         `Station référence modèle`,
-          GIGE_Sthr,
-         `Date réalisation`,
-         IHC,
-         `Classe IHC`,
-         GH, #Géométrie du lit
-         Dfor, #diversité des formes du lit
-         Dsub, #Diversité du substrat
-         Hab, # Diversité des habitats 
-         Rip, #couverture et qualité structurelle de la ripisylve
-         Art #artificialité des berges 
-         )
 
-#Télécharger la table
-saveRDS(IHC_metriques,
-        here("Data/clean_data", "IHC_metriques_last_ope.rds"))
+
+### c. Données pour valorisation à l'échelle de la région et HER 1
+```{r data_region, results='hide'}
+list2env( #permet d'extraire toutes les tables de la liste
+    tables_valo_region(data_valo_operation), #exécuter la fonction permettant de créer les tables utilisées juste après
+    envir = .GlobalEnv #charger les tables dans l'environnement global
+  )
+    
+save(resume_region_total,
+     n_sta_dept,
+     n_sta_HER1,
+     sta_strahler,
+     resume_region_annee,
+     n_ope_sta,
+     n_ope_protocole,
+     file = "../Data/clean_data/tables_valo_region.rda")
+```
+### d. Données IHC à l'échelle de la région et HER 1
+```{r data_IHC_region, results='hide'}
+ref_IHC <- creation_table_ref(
+  bornes_IHC,
+  note = c(
+    "IHC < 0.20",
+    "0.20 ≤ IHC < 0.35",
+    "0.35 ≤ IHC < 0.50",
+    "0.50 ≤ IHC < 0.65",
+    "0.65 ≤ IHC"
+  )
+)
+
+#exécuter la fonction permettant de créer les tables utilisées juste pares
+list2env(
+  tables_IHC_region(data= data_valo_last_ope,
+                      table_ref_IHC = ref_IHC), 
+  envir = .GlobalEnv #charger les tables dans l'environnement global
+)
+
+save(
+    ref_IHC,
+     na_IHC,
+     stat_IHC_region,
+     n_sta_note_IHC,
+     stat_IHC_HER1,
+     valo_last_ope_IHC_long,
+     stat_IHC_region_reseaux,
+     stat_IHC_HER1_reseaux,
+     file = "../Data/clean_data/tables_IHC_region.rda")
+```
+### e.Données IMG à l'échelle de la région et HER 1
+
+```{r}
+ref_IMG <- creation_table_ref(
+  bornes_IMG,
+  note = c(
+    "IMG < 4.5",
+    "4.5 ≤ IMG < 6",
+    "6 ≤ IMG < 7.5",
+    "7.5 ≤ IMG < 9",
+    "9 ≤ IMG"
+  )
+)
+
+#exécuter la fonction permettant de créer les tables utilisées juste pares
+list2env(
+  tables_IMG_region(data= data_valo_last_ope,
+                    table_ref_IMG = ref_IMG), 
+  envir = .GlobalEnv #charger les tables dans l'environnement global
+)
+
+save(
+    ref_IMG,
+     na_IMG,
+     stat_IMG_region,
+     n_sta_note_IMG,
+     stat_IMG_HER1,
+     valo_last_ope_IMG_long,
+     stat_IMG_region_reseaux,
+     stat_IMG_HER1_reseaux,
+     file = "../Data/clean_data/tables_IMG_region.rda")
 ```
 
+### f. Données à l'héchelle des hydroécorégions de niveau 2
 
-### d. Table contenant les résultats d'IMG et de ses métriques pour la dernière opération de chaque station
 ```{r}
-IMG_metriques <- last_ope %>% 
-  select(`Identifiant opération`,
-         `Code station`,
-         `Localisation station de mesure`, 
-         `Code du point de prélèvement`,
-         SME_CD_DEPARTEMENT,
-         Libelle_departement,
-         geom,
-         reseau,
-         `Modèle référence IMG`,
-         `Station référence modèle`,
-          GIGE_Sthr,
-         `Date réalisation`,
-         IMG,
-         `Classe écart IMG`,
-         `Surface mouillée Qb (m2)`, #Surface mouillée à plein bord
-         `Largeur mouillée Qb (m)`, #Largeur mouillée à plein bord
-         `Profondeur maximum Qb (m)`, #Profondeur maximum à plein bord
-         `Rapport largeur/Profondeur Qb`, # Rapport L/P à plein bord 
-         `Profondeur moyenne des mouilles (m)`
-         )
+list2env( #permet d'extraire toutes les tables de la liste
+  tables_valo_HER2(data_valo_last_ope,
+                   data_coef_armoricain= coef_armoricain,
+                   data_coef_tables_calcaires= coef_tables_calcaires), #exécuter la fonction permettant de créer les tables utilisées juste après
+  envir = .GlobalEnv #charger les tables dans l'environnement global
+)
 
-#Télécharger la table
-saveRDS(IMG_metriques,
-        here("Data/clean_data", "IMG_metriques_last_ope.rds"))
+save(
+    nombre_HER2,
+    table_noms_HER2,
+    stat_IHC_HER2,
+    stat_IMG_HER2,
+    data_valo_HER2_modif,
+    sta_strahler_HER2,
+    pred_armoricain,
+    pred_tables_calcaires,
+    residus_IMG_HER2,
+    metriques_IHC_HER2_long,
+    metriques_IMG_HER2_long,
+    metriques_Dfor_HER2_long,
+    metriques_Rip_HER2_long,
+    file = "../Data/clean_data/tables_valo_HER2.rda")
 ```
 

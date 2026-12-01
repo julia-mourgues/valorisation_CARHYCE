@@ -1,5 +1,5 @@
 ---
-title: "Cartographie par département présentant les résultats d'IHC"
+title: "Cartographie par département présentant les résultats d'IMG"
 output: html_document
 ---
 
@@ -10,6 +10,7 @@ library(tmap)
 library(maptiles)
 library(tidyterra)
 library(tidyverse)
+library(lubridate)
 ```
 
 # 1. Chargement et préparation des données
@@ -25,17 +26,20 @@ data_valo_operation <- readRDS(here::here("Data/clean_data",
     `Code station`,
     reseau,
     `Code du point de prélèvement`,
-    IHC,
-    `Classe IHC`,
+    `Date réalisation`,
+    IMG,
+    `Classe écart IMG`,
     SME_CD_DEPARTEMENT,
     Libelle_departement,
     geom
   ) %>%
   #transformer la variable `Classe IHC` en facteur et ordonner les niveau
-  mutate(`Classe IHC` = factor(
-    `Classe IHC`,
+  mutate(`Classe écart IMG` = factor(
+    `Classe écart IMG`,
     levels = c("tres faible", "faible", "moyen", "fort", "tres fort")
-  )) %>% 
+  ),
+  annee = year(`Date réalisation`),
+    etiquettes = paste0(`Localisation station de mesure`, " (", annee, ")")) %>% 
   #transformer la table en objet sf()
   st_as_sf(sf_column_name = "geom")
 
@@ -61,7 +65,7 @@ creer_carte_departement <- function(dept){
   #1 Préparation des données
   #table permettant de tracer les départements
   dept_normandie <- sf::st_read(
-    here::here("Data/qgis", "Normandie_DEPARTEMENT.gpkg"),
+    here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"),
     quiet = TRUE
     ) %>%
     dplyr::filter(INSEE_DEP == dept) %>% #filtrer sur le département étudié
@@ -156,7 +160,7 @@ creer_carte_departement <- function(dept){
     #ajouter les points des stations, dont le mise en forme dépend de la classe IHC
     ggplot2::geom_sf(
       data = data_dept,
-      aes(fill= `Classe IHC`,
+      aes(fill= `Classe écart IMG`,
           shape= reseau), #couleur selon valeur IHC
       size = 4.5
     ) +
@@ -183,8 +187,8 @@ creer_carte_departement <- function(dept){
       aes(
         X,
         Y,
-        label = stringr::str_wrap(Localisation.station.de.mesure, 
-                                  width = 27) #permet de maitriser les retours à la ligne
+        label = stringr::str_wrap(etiquettes, 
+                                  width = 34) #permet de maitriser les retours à la ligne
       ),
       size = 1.3,
       color = "black",
@@ -219,11 +223,10 @@ creer_carte_departement <- function(dept){
         width = grid::unit(0.5, "cm"),
         height = grid::unit(0.6, "cm")
       )+
-    labs(title=paste0("Carte présentant les notes IHC obtenues pour les stations du département: ", 
+    labs(title=paste0("Carte présentant les notes IMG obtenues pour les stations du département: ", 
                       nom_dept, 
                       " - ", 
                       dept),
-       caption="L'indicateur Hydromorphologique Carhyce (IHC) permet d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE. Il varie entre 0 et 1, où 0 correspond à l'état de référence et 1 à un état dégradé, très éloigné de l'état de référence.",
        x="",
        y="",
        fill="Ecart à la référence",
@@ -264,7 +267,7 @@ carte_14 <- creer_carte_departement(dept="14")
 
 #sauvegarder la carte en local
 ggplot2::ggsave(
-  filename = "../Output/Cartes_SD/carte_14.jpg",
+  filename = "../Output/Cartes_SD/carte_IMG_14.jpg",
   plot = carte_14,
   width = 10,       
   height =6
@@ -272,8 +275,8 @@ ggplot2::ggsave(
 
 #Faire une copie sur le réseau
 file.copy(
-  "../Output/Cartes_SD/carte_14.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_14.jpg",
+  "../Output/Cartes_SD/carte_IMG_14.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_14.jpg",
   overwrite = TRUE
 )
 ```
@@ -285,7 +288,7 @@ carte_27 <- creer_carte_departement(dept="27")
 
 #sauvegarder la carte en local
 ggplot2::ggsave(
-  filename = "../Output/Cartes_SD/carte_27.jpg",
+  filename = "../Output/Cartes_SD/carte_IMG_27.jpg",
   plot = carte_27,
   width = 8,       
   height =6
@@ -293,8 +296,8 @@ ggplot2::ggsave(
 
 #Faire une copie sur le réseau
 file.copy(
-  "../Output/Cartes_SD/carte_27.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_27.jpg",
+  "../Output/Cartes_SD/carte_IMG_27.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_27.jpg",
   overwrite = TRUE
 )
 ```
@@ -310,7 +313,7 @@ carte_50 <- creer_carte_departement(dept="50")
 
 #sauvegarder la carte en local
 ggplot2::ggsave(
-  filename = "../Output/Cartes_SD/carte_50.jpg",
+  filename = "../Output/Cartes_SD/carte_IMG_50.jpg",
   plot = carte_50,
   width = 6,       
   height =8
@@ -318,8 +321,8 @@ ggplot2::ggsave(
 
 #Faire une copie sur le réseau
 file.copy(
-  "../Output/Cartes_SD/carte_50.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_50.jpg",
+  "../Output/Cartes_SD/carte_IMG_50.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_50.jpg",
   overwrite = TRUE
 )
 ```
@@ -330,7 +333,7 @@ carte_61 <- creer_carte_departement(dept="61")
 
 #sauvegarder la carte en local
 ggplot2::ggsave(
-  filename = "../Output/Cartes_SD/carte_61.jpg",
+  filename = "../Output/Cartes_SD/carte_IMG_61.jpg",
   plot = carte_61,
   width = 10,       
   height =6
@@ -338,8 +341,8 @@ ggplot2::ggsave(
 
 #Faire une copie sur le réseau
 file.copy(
-  "../Output/Cartes_SD/carte_61.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_61.jpg",
+  "../Output/Cartes_SD/carte_IMG_61.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_61.jpg",
   overwrite = TRUE
 )
 ```
@@ -351,7 +354,7 @@ carte_76 <- creer_carte_departement(dept="76")
 
 #sauvegarder la carte en local
 ggplot2::ggsave(
-  filename = "../Output/Cartes_SD/carte_76.jpg",
+  filename = "../Output/Cartes_SD/carte_IMG_76.jpg",
   plot = carte_76,
   width = 9,       
   height =6
@@ -359,8 +362,8 @@ ggplot2::ggsave(
 
 #Faire une copie sur le réseau
 file.copy(
-  "../Output/Cartes_SD/carte_76.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IHC_SD/carte_76.jpg",
+  "../Output/Cartes_SD/carte_IMG_76.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_76.jpg",
   overwrite = TRUE
 )
 ```

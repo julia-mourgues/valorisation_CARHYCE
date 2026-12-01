@@ -1,0 +1,256 @@
+---
+title: "traitement_SIG"
+output: html_document
+---
+
+```{r}
+library(sf)
+library(dplyr)
+```
+
+```{r}
+stations <- st_read(here::here("Data/clean_data/", 
+                               "stations_HER_str.gpkg")) %>% 
+  select(
+        Code_station_SANDRE,
+        SME_LB_STATION_MESURE_EAUX_SURFACE,
+        SME_NOM_ENTITE_HYDROGRAPHIQUE,
+        SME_CD_DEPARTEMENT,
+        Libelle_bassin,
+        Libelle_departement,
+        reseau,
+        CODEHER_1,
+        CdHER2,
+        NomHER2,
+        STRA_CORR,
+        geom
+      ) %>% 
+  mutate(
+      NomHER2_modif = case_when(
+        NomHER2 =="Pays de Caen" ~ "Nord Manche-Calvados",
+        NomHER2 =="Cotentin est" ~ "Nord Manche-Calvados",
+        NomHER2 =="TC-aureole cretace" ~ "TC-Eure-Seine Maritime",
+        NomHER2 =="TC - Hte Normandie Picardie" ~ "TC-Eure-Seine Maritime",
+        TRUE ~ NomHER2
+      ),
+      CdHER2=as.character(CdHER2),
+      CdHER2_modif = case_when(
+        CdHER2 =="30" ~ "30-37",
+        CdHER2 =="37" ~ "30-37",
+        CdHER2 =="38" ~ "38-57",
+        CdHER2 =="57" ~ "38-57",
+        TRUE ~ CdHER2
+      )) %>% 
+  distinct()
+
+#Départements de Normandie
+dept_normandie <- sf::st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"),
+                              quiet = TRUE)
+
+HER2 <- sf::read_sf(here::here("Data/raw_data/qgis", "Hydroecoregion2.gpkg"))  %>%
+  st_transform(st_crs(stations)) %>% 
+  sf::st_intersection(dept_normandie) #sélection par intersection
+
+HER2_regroup <- HER2%>% 
+  mutate(
+      NomHER2_modif = case_when(
+        NomHER2 =="Pays de Caen" ~ "Nord Manche-Calvados",
+        NomHER2 =="Cotentin est" ~ "Nord Manche-Calvados",
+        NomHER2 =="TC-aureole cretace" ~ "TC-Eure-Seine Maritime",
+        NomHER2 =="TC - Hte Normandie Picardie" ~ "TC-Eure-Seine Maritime",
+        TRUE ~ NomHER2
+      ),
+      CdHER2=as.character(CdHER2),
+      CdHER2_modif = case_when(
+        CdHER2 =="30" ~ "30-37",
+        CdHER2 =="37" ~ "30-37",
+        CdHER2 =="38" ~ "38-57",
+        CdHER2 =="57" ~ "38-57",
+        TRUE ~ CdHER2
+      )) %>% 
+  group_by(CdHER2_modif,
+           NomHER2_modif) %>%
+  summarise(
+    .groups = "drop"
+  )
+
+st_write(
+  HER2_regroup,
+  "../Data/clean_data/HER2_regroup.gpkg",
+  delete_dsn = TRUE
+)
+```
+
+# Préparer les données de pressions à partir des données PRHYMO
+```{r}
+dept_normandie <- st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"))
+usra_LB <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_loire_bretagne_062024_1_2/usra_synthese.shp")
+usra_SN <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_seine_normandie_062024_1_2/usra_synthese.shp")
+```
+
+
+```{r}
+#Découper les couches USRA pour garder la zone correspondant à la Normandie
+usra_LB_NOR <- st_intersection(
+  usra_LB,
+  dept_normandie
+)
+
+usra_SN_NOR <- st_intersection(
+  usra_SN,
+  dept_normandie
+)
+```
+
+
+```{r}
+#faire une jointure entre les deux tables USRA
+usra_NOR <- bind_rows(
+  usra_LB_NOR,
+  usra_SN_NOR
+)
+st_write(
+  usra_NOR,
+  "../Data/clean_data/usra_NOR.gpkg",
+  delete_dsn = TRUE
+)
+```
+```{r}
+#identifier les tronçons les plus proches de nos stations
+indice_usra <- st_nearest_feature(
+  stations,
+  usra_NOR)
+
+usra_station <- usra_NOR[indice_usra, ]
+```
+
+
+```{r}
+type_geom <- st_geometry_type(usra_station)
+
+idx_lines <- which(type_geom == "LINESTRING")
+
+position_usra <- rep(NA_real_, nrow(usra_station))
+
+position_usra[idx_lines] <- st_line_project(
+  st_geometry(usra_station[idx_lines, ]),
+  st_geometry(stations[idx_lines, ]),
+  normalized = FALSE
+)
+```
+
+
+```{r}
+#Faire une jointure pour associer les données des USRA à nos stations
+stations_final <- stations  %>% 
+  bind_cols(
+    st_drop_geometry(
+      usra_NOR[indice_usra,]
+    )
+  ) %>% 
+  distinct() %>%
+  mutate(
+    distance_amont_m = round(position_usra,3)
+  ) %>%
+  distinct()
+```
+
+
+```{r}
+var_group <- c(
+  "Code_station_SANDRE",
+  "SME_LB_STATION_MESURE_EAUX_SURFACE",
+  "SME_NOM_ENTITE_HYDROGRAPHIQUE",
+  "SME_CD_DEPARTEMENT",
+  "Libelle_bassin",
+  "Libelle_departement",
+  "reseau" ,
+  "CODEHER_1" ,
+  "CdHER2",
+  "NomHER2",
+  "STRA_CORR",
+  "NomHER2_modif",
+  "CdHER2_modif",
+  "toponyme",
+  "tgh_id",
+  "distance_amont_m"
+)
+```
+
+```{r}
+vars_pression <- c(
+  "agri3w_v", # taux d'agriculture intensive à proximité du lit mineur, en %
+    "agribv_v", #taux de cultures agricoles intensives dans le bv, en %
+    "chenal_v", #taux de chenalisation du tronçon, en %
+    "dobs1_v", #densité d'obstacles en aval appliquée à la continuité biologique pour les amphihalins, en km-1
+    "dobs2_v", #densité d'obstacles autour de l'USRA  appliquée à la continuité biologique de proximité, en km-1
+    "haies_v", # densité de haies dans le bassin versant , km/km²
+    "imper_v", #taux d'imperméabilisation du BV, en %
+    "intercep_v", #taux de BV intercepté par les grands barrages, en % 
+    "obsmax1_v", # hauteur max des obstacles en aval appliquée à la continuité biologique pour les amphihalins, en m
+    "obsmax2_v", # hauteur max des obstacles autour de l'USRA appliquée à la continuité biologique de proximité, EN M
+    "rectitud_v", #rectitude du tracé en plan du CE, en %
+    "sensisol_v", #sensibilité des sols à l'érosion, valeur numérique du produit K.R
+    "txamg_v", #taux d'amménagements à proximité du lit mineur, en %
+    "veget10_v", #taux de boisement 10 m de part et d'autre du lit mineur théorique, en %
+    "veget60_v" #taux de boisement 60 m de part et d'autre du lit mineur théorique, en %
+)
+CARHYCE_usra_pressions <- stations_final %>% 
+  select(
+   all_of(var_group),
+    "longueur",
+    all_of(vars_pression)
+  ) %>% 
+  distinct() 
+```
+
+
+```{r}
+alt_vars <- c(
+  "hyd_dyn_cl",
+    "hyd_qte_cl",
+    "hyd_mes_cl",
+    "con_lat_cl",
+    "con_amp_cl",
+    "con_pro_cl",
+    "con_sed_cl",
+    "mor_pll_cl",
+    "mor_riv_cl",
+    "mor_ssl_cl"
+)
+
+CARHYCE_usra_alteration <- stations_final %>% 
+  select(
+    all_of(var_group),
+    "toponyme",
+    "longueur",
+    all_of(alt_vars)
+  ) %>% 
+  distinct() %>% 
+  mutate(
+    across(
+      all_of(alt_vars),
+      ~ recode(
+        .,
+        "tres_faible" = "Très faible",
+        "faible" = "Faible",
+        "moyen" = "Moyenne",
+        "fort" = "Forte",
+        "tres_fort" = "Très forte"
+      )
+    )
+  )
+```
+
+
+
+
+```{r}
+save(CARHYCE_usra_pressions,
+     CARHYCE_usra_alteration,
+     file = "../Data/clean_data/tables_stations_PRHYMO_usra.rda")
+```
+
+
+
+
