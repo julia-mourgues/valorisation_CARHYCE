@@ -1,0 +1,474 @@
+---
+title: "Bilan des données CARHYCE par département: `r params$libelle_departement` (`r params$code_departement`) "
+output:
+  word_document:
+    reference_docx: css/ofb_theme_word.docx
+
+params:
+  author: "Auteurs : MOURGUES Julia, BOUCHET Léa, RIVIERE Camille, RICHARD Benoit" 
+  service: "Direction Régionale Normandie"
+  structure: "Office Français de la biodiversité"
+  code_departement: "76"
+  libelle_departement: "Seine-Maritime"
+---
+
+::: {custom-style="structure"}
+`r params$service`, `r params$structure`
+:::
+
+::: {custom-style="Author"}
+`r params$author`
+:::
+
+
+::: {custom-style="Date"}
+`r format(Sys.time(), '%d %B %Y')`  
+:::
+
+\newpage
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, 
+                      warning = FALSE,
+                      message = FALSE)
+```
+
+```{r chargement_packages, warning=FALSE, message=FALSE}
+library(tidyverse)
+library(readr)
+library(here)
+library(data.table)
+library(readxl)
+library(writexl)
+library(sf)
+library(tmap)
+library(maptiles)
+library(tidyterra)
+library(flextable)
+library(png)
+library(cowplot)
+library(ggtern)
+```
+
+```{r chargement_fonctions,echo = FALSE,warning = FALSE,message = FALSE }
+#charger l'ensemble des fichiers .R du dossier contenant les fonctions
+fichiers_R <- list.files(
+  here::here("R/fonctions_valorisation_dept"),
+  pattern = "\\.R$",
+  full.names = TRUE
+)
+
+invisible(lapply(fichiers_R, source))
+```
+
+```{r}
+last_ope_region <- table_last_ope(data_valo_operation)
+
+data_valo_dept <- data_valo_operation %>% 
+  filter(SME_CD_DEPARTEMENT==params$code_departement)
+
+last_ope_dept <- table_last_ope(data_valo_dept)
+```
+
+
+
+# Présentation du protocole CARHYCE
+
+L'hydromorphologie correspond à l'étude des caractéristiques physiques des cours d'eau et de leur dynamique. Dans le cadre de la Directive Cadre sur l'Eau (DCE), elle est suivie par l'Office Français de la Biodiversité à travers le réseau CARHYCE (CAractérisation HYdromorphologique des Cours d'Eau). Mis en place en 2009, ce dispositif national a pour objectif de caractériser et de suivre l'évolution de l'hydromorphologie des cours d'eau prospectables à pieds. Les données acquises contribuent notamment à l'évaluation du bon état écologique des masses d'eau. 
+Le réseau CARHYCE comprend 2579 stations (Gob et al., 2025) réparties sur l'ensemble du territoire national. Ces stations sont prospectées tous les 6 à 7 ans par l'OFB ou par des bureaux d'études mandatés. 
+
+Les relevés terrains reposent sur la caractérisation de 4 compartiments principaux du cours d'eau:
+
+- la géométrie du lit ;
+- l'hydrologie ;
+- la granulométrie du substrat ;
+- l'état de la ripisylve et des berges.
+
+
+Les données brutes collectées sont ensuite saisies sur la plateforme CARHYCE (https://carhyce.eaufrance.fr). Elles sont également valorisées sur l'Interface d'Exploitation des Données CARHYCE (IED CARHYCE, https://analytics.huma-num.fr/ied_carhyce/), qui est mise à jour tous les 6 mois et permet de visualiser les résultats de différents indicateurs calculés pour chaque station. 
+
+\newpage
+# Information générales sur le département
+
+```{r}
+resume_dept <- data_valo_dept %>% 
+  group_by(SME_CD_DEPARTEMENT) %>% 
+  mutate(`Date réalisation` = base::as.Date(
+      `Date réalisation`),
+      annee = format(`Date réalisation`, "%Y")) %>%
+  summarise(n_sta=n_distinct(`Code station`),
+            n_ope=n_distinct(`Identifiant opération`),
+            annee_min = min(annee),
+            .groups = "drop")
+
+nombre_HER1_dept <- data_valo_dept %>% 
+    ungroup() %>% 
+    group_by(
+      SME_CD_DEPARTEMENT) %>% 
+  summarise(n_HER1= n_distinct(`Modèle référence IMG`),
+            noms_HER1 = paste(sort(unique(`Modèle référence IMG`)), collapse = ", "))
+
+nombre_HER2_dept <- data_valo_dept %>% 
+    ungroup() %>% 
+    group_by(
+      SME_CD_DEPARTEMENT) %>% 
+  summarise(n_HER2= n_distinct(NomHER2),
+            noms_HER2 = paste(sort(unique(NomHER2)), collapse = ", "))
+```
+
+**`r resume_dept$n_sta` stations** sont suivies dans le département `r params$code_departement` - `r params$libelle_departement`.
+Elles sont réparties sur les `r nombre_HER1_dept$n_HER1` hydro-éco-régions de niveau 1 suivantes: `r nombre_HER1_dept$noms_HER1`. Ce sont des entités spatiales homogènes du point de vue de la géologie, du relief et du climat. Le territoire est aussi composé des `r nombre_HER2_dept$n_HER2` hydro-éco-régions de niveau 2 suivantes: `r nombre_HER2_dept$noms_HER2`, qui sont des entités spatiales homogènes du point de vue hydromorphologique.
+
+
+```{r map_dept, message=FALSE, warning=FALSE, fig.width=12, fig.height =5.5, dpi=300}
+#générer la carte présentant la localisation des stations, avec HER1 en fond de carte
+carte_dept <- carte_sta_HER1_HER2(
+  data=data_valo_dept,
+  cd_dept= params$code_departement,
+   data_departements = dept_normandie,
+   data_HER1= HER1,
+   data_HER2= HER2,
+   data_background= background,
+   data_CE = cours_eau)
+
+carte_dept
+```
+
+::: {custom-style="TitresFigures"}
+Figure 1 : Localisation des stations suivies dans le département `r params$code_departement` - `r params$libelle_departement`, dans le cadre des protocoles CARHYCE, en distinguant a) les hydro-éco-régions de niveau 1 (HER1) et b) les hydro-éco-régions de niveau 2 (HER2).
+:::
+
+Depuis `r resume_dept$annee_min`, `r resume_dept$n_ope` opérations ont été réalisées. Le nombre d'opérations effectuées par année est présenté en figure 2a).
+
+```{r}
+sta_strahler_dept <- data_valo_dept %>% 
+    group_by(SME_CD_DEPARTEMENT, STRA_CORR) %>% 
+    summarise (n_station=n_distinct(`Code station`),
+               .groups = "drop") %>%  #nombre de station par rang de Strahler
+    mutate(
+      STRA_CORR = factor(
+        STRA_CORR,
+        levels = sort(unique(STRA_CORR))
+      )
+    )
+
+#Compter le nombre d'opérations par année à l'échelle de la région
+resume_dept_annee  <- data_valo_dept %>% 
+  mutate(`Date réalisation` = base::as.Date(
+    `Date réalisation`),
+    annee = format(`Date réalisation`, "%Y")) %>% #créer une variable contenant les années
+  group_by(annee, SME_CD_DEPARTEMENT,reseau) %>% 
+  summarise(n_ope= n_distinct(`Identifiant opération`),
+            .groups = "drop") %>% 
+  mutate(annee= as.numeric(annee))
+```
+
+
+```{r graph_sta_strahler, fig.width=11, fig.height = 3, dpi=200}
+#barplot présentant le nombre de station par rang de strahler
+graph_sta_strahler <- graph_rang_str_region(data= sta_strahler_dept)
+ope_annee <- graph_ope_annee(data = resume_dept_annee)
+
+graph <- carte <- (ope_annee | graph_sta_strahler)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 2 : a) Nombre d'opérations par année et b) Nombre de stations par rang de Strahler pour le département  `r params$code_departement` - `r params$libelle_departement`.
+Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 2004 à partir de la BD Carthage. Nous avons utilisé la variable `STRA_CORR`, qui est le rang de Strahler corrigé pour une homogénéisation nationale. 
+:::
+
+\newpage
+# Pressions identifiées
+
+## 1- Occupations du sol
+
+```{r}
+stations_CLC_dept <- stations_CLC %>% 
+  filter(SME_CD_DEPARTEMENT== params$code_departement)
+```
+
+
+```{r graph_CLC, fig.width = 7.5, fig.height=3, dpi=300}
+graph_CLC <- graph_CLC(data=stations_CLC_dept)
+
+graph_CLC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 3 : Proportion des surfaces occupées par les différentes classes d'occupation du sol de niveau 2 autour des `r resume_dept$n_sta` stations du département `r params$code_departement` - `r params$libelle_departement`.
+:::
+
+## 2- Pressions PRHYMO
+
+Les données PRHYMO 2024 ont été utilisées pour caractériser les pressions s'exerçant sur les stations. A l'échelle des tronçons hydrographiques, ces données fournissent des indicateurs relatifs aux probabilités d'altération des trois composantes majeures du fonctionnement hydromorphologique des cours d'eau : l'hydrologie, la morphologie et la continuité écologique.
+
+Les informations issues de PRHYMO ont été associées aux stations par jointure spatiale avec l’USRA la plus proche. Afin de tenir compte du fait que certaines stations sont situées en amont de l’USRA associée, les valeurs des indicateurs ont été calculées comme la moyenne entre les données de cette USRA et celles de l’USRA immédiatement en amont lorsquelles appartiennent au meme tronçon géomorphologiquement homogène. Cette méthode permet d’obtenir des indicateurs de pression ainsi que des probabilités d’altération plus représentatifs des conditions hydromorphologiques susceptibles d’influencer chaque station.
+
+
+```{r}
+pressions_amont_dept <- CARHYCE_usra_amont_pressions %>% 
+  filter(SME_CD_DEPARTEMENT== params$code_departement)
+```
+
+```{r graph_pressions, fig.width=14, fig.height = 10, dpi=300}
+histo <- graph_pression(data=pressions_amont_dept )
+
+histo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 4 : Distribution des indicateurs de pression calculés pour les USRA associées aux des `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
+:::
+
+\newpage
+# Paramètres d'hydromorphologie des cours d'eau
+
+Dans cette partie nous nous intéressons à 6 paramètres d'hydromorphologie susceptibles de mettre en évidence, des dysfonctionnements hydromorphologiques .
+
+- **Le coefficient de sinuosité**: Il est considéré que plus un cours d'eau est sinueux, meilleur et son état. Une valeur faible ( 0 à 1.05) de ce paramètre traduit un cours d'eau quasiment rectiligne, tandis qu'une valeur supérieure à 1.25 correspond à un cours d'eau sinueux à méandriforme (Malavoi et Bravard, 2010).
+
+- **Le débit plein bord**.
+
+- **La pente de la ligne d'eau**.
+
+- **Puissance spécifique à plein bord**: Ce paramètre permet de déterminer la capacité d'auto-ajustement du cours d'eau. Une valeur faible traduit des cours d'eau inactif ou présentant des puissances faibles, incapables de s'auto-ajuster. Tandis que des valeurs supérieurs à 35 caractérisent des cours d'eau capables de s'auto-ajuster aux contraintes extérieures (Petit et al., 2005).
+
+- **Le rapport largeur/ Profondeur à plein bord**: Ce paramètre est indicateur de l'activité géodynamique d'un cours d'eau. "Lles cours d’eau à dynamique plutôt active, caractérisés par des processus érosifs latéraux importants et des apports solides assez élevés, ont des rapports l/p plutôt forts  (20 ou plus)". Le rapport l/p donne aussi des indications sur la cohésion des berges : plus celles-ci sont cohésives, plus les cours d’eau sont étroits et profonds, et donc la valeur du paramètre est faible (Malavoi et Bravard, 2010 ; Gob et al., 2014).
+
+- **Le score ripisylve**: Il est considéré que plus le score riisylve est élevé, plus l'état de la ripisylve est bon du point de vue hydromorphologique, traduisant une végétation rivulaire dense et continue permettant de limiter l’érosion des berges et de retenir les sédiments par exemple (Palagi, 2024); 
+
+```{r graph_params_hydromorpho, fig.width=14, fig.height = 6, dpi=300}
+histo_hydromorpho <- graph_params_hydromorpho(data=last_ope_dept )
+
+histo_hydromorpho
+```
+
+::: {custom-style="TitresFigures"}
+Figure 5 : Distribution des résultats de 6 paramètres caractérisant l'hydromorphologie des cours d'eau obtenus pour les stations du département `r params$code_departement` - `r params$libelle_departement`. Les classes qui apparaissent sur les graphiques (Faible, Moyen, Fort) correspondent à l'écart par rapport à la situation de référence.
+:::
+
+
+\newpage
+# Indicateur Hydromorphologique CARHYCE (IHC)
+
+## 1- Présentation de l'indice
+
+L'IHC est un indicateur multiparamétrique permettant d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE.  
+  
+Il prend en compte les métriques suivantes :  
+
+- Géométrie du lit (GH, correspond à l'Indicateur Morphologique Global) ;
+- Diversité des formes (Dfor, évalue la diversité des faciès d'écoulement) ;
+- Diversité du substrat (Dsub, prend en compte la mobilité potentielle du substrat des radiers et le taux de fines observé à l'échelle de la station ) ;
+- Présence d'habitats caractéristiques (Hab, prend en compte l'indice de diversité des habitats caractéristiques et leur indice d'occupation) ;
+- Ripisylve (Rip, considérée à patir du score ripisylve et de la naturalité de la végétation) ;
+- Artificialité des berges (Art, évaluée à partir des relevés de matériaux des berges notés à l'échelle de chaque tansect).  
+  
+Une note est associée à chaque métrique puis ces notes sont additionnées de la façon suivante :   
+**(GH + Dfor + Dsub + Hab + Rip + Art) / Note maximale**   
+  
+
+L'IHC prend une valeur entre 0 et 1 et synthétise l'écart aux conditions de référence pour les 6 métriques. Les références sont établies à l'échelle des hydro-éco-régions de niveau 1. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort »
+
+Etant donné l'évolution du protocole CARHYCE depuis sa mise en place, il n'est pas possible d'étudier l'évolution temporelle des métriques et indices hydromorphologiques depuis 2009. En effet, il y a eu des changements importants entre les versions *2009-2016*  et *2017*, notamment concernant la prise des mesures « Largeur Plein Bord », « Pente », « Longueur station » ainsi que pour la réalisation des transects situés sous des ponts.  
+  
+Ainsi nous travaillerons seulement sur les résultats de la dernière opération de chaque station.
+
+
+## 2- Notes IHC des stations suivies dans le `r params$code_departement`
+
+```{r amplitude_date}
+amplitude_dept<- last_ope_dept %>% 
+  select(
+    `Identifiant opération`,
+    `Localisation station de mesure`,
+    SME_CD_DEPARTEMENT,
+    `Code station`,
+    reseau,
+    `Code du point de prélèvement`,
+    `Date réalisation`) %>%
+  distinct() %>% 
+  mutate(
+    annee = year(`Date réalisation`)
+  ) %>%
+  group_by(SME_CD_DEPARTEMENT) %>% 
+  summarise(
+    annee_min = min(annee, na.rm=TRUE),
+    annee_max= max(annee, na.r=TRUE),
+    .groups = "drop"
+  )
+```
+
+Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_dept$annee_min` et `r amplitude_dept$annee_max`.
+
+
+```{r}
+#calcul du nombre de station par classe de note d'écart IHC
+n_sta_note_IHC_dept <- last_ope_dept %>% 
+  dplyr::ungroup() %>% 
+  distinct() %>%
+  dplyr::group_by(`Classe IHC`) %>% #grouper par classe d'écart
+  dplyr::summarise(n_station = dplyr::n_distinct(`Code station`),
+                   .groups = "drop") %>% #compter le nombre de stations
+  dplyr::mutate(
+    #renommer les classes des notes IHC
+    ecart= dplyr::case_when(
+      `Classe IHC`=="tres faible" ~ "Ecart très faible",
+      `Classe IHC`=="faible" ~ "Ecart faible",
+      `Classe IHC`=="moyen" ~ "Ecart moyen",
+      `Classe IHC`=="fort" ~ "Ecart fort",
+      `Classe IHC`=="tres fort" ~ "Ecart très fort",
+      TRUE ~ `Classe IHC`),
+    #si on a un NA, associer la classe "Non calculé"
+    ecart = ifelse(
+      is.na(ecart),
+      "Non calculé",
+      as.character(ecart)
+    ),
+    #ordonner les niveaux de classes IHC
+    ecart = factor(
+      ecart,
+      levels=c(
+        "Ecart très faible", 
+        "Ecart faible", 
+        "Ecart moyen", 
+        "Ecart fort", 
+        "Ecart très fort",
+        "Non calculé"))) %>%
+  #faire une jointure avec la table ref_IHC créée précédemment
+  dplyr::left_join(ref_IHC,
+            by="ecart") %>% 
+  dplyr::mutate(
+    note = ifelse(
+      is.na(note),
+      "Non calculé",
+      as.character(note)
+    )
+  ) %>% 
+  dplyr::arrange(ecart) %>% #ordonner les niveaux du facteur ecart
+  dplyr::select(note, ecart, n_station)
+```
+
+::: {custom-style="TitreTableaux"}
+Tableau 1 : Nombre de stations par classe de notes d'écart IHC pour le département `r params$code_departement` - `r params$libelle_departement`.
+:::
+
+```{r table_n_sta_note_IHC}
+table_n_sta_note_IHC <- mef_n_sta_note(data = n_sta_note_IHC_dept,
+                                       palette= palette_ecart_IHC,
+                                       lib_note= "Note IHC")
+table_n_sta_note_IHC
+```
+
+### a) Répartition spatiale des résultats d'IHC
+
+```{r map_IHC, results='hide'}
+carte_IHC <- creer_carte_indice_dept(data_valo = last_ope_dept,
+                                var_indice= "IHC",
+                                var_classe_indice= "Classe IHC",
+                                lib_classe= "Classe d'écart IHC",
+                                data_departement= dept_normandie,
+                                cd_dept= params$code_departement)
+
+```
+
+```{r print_map_IHC, fig.width=10, fig.height = 5.5, dpi=400}
+#si dept = 50, mettre: fig.width=6, fig.height = 6.8
+#sinon mettre: fig.width=10, fig.height = 5.5
+carte_IHC
+```
+
+::: {custom-style="TitresFigures"}
+Figure 6 : Localisation des stations CARHYCE suivies dans le département `r params$code_departement` - `r params$libelle_departement`, et visualisation de leur classe d'écart à la note IHC. Le terme "NA" signifie que l'indicateur n'a pas pu être calculé à cause d'un manque de données.
+:::
+
+
+### b) Résultats des métriques de l'IHC
+
+L'IHC prend en compte 6 métriques qui n'ont pas le même poids dans son calcul, certaines étant plus structurantes et plus révélatrices du bon fonctionnement hydromorphologique des stations.
+Ainsi, la géométrie du lit représente 25% de la note finale. La diversité des formes et la diversité du substrat contribuent chacune à hauteur de 20%. La ripisylve compte pour 15% de la note IHC et enfin la présence d'habitats caractéristiques et l'artificialité des berges représentent chacun 10% de l'IHC.
+Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux métriques qui le constituent. Il faut noter qu'une note élevée pour une de ces 6 métriques traduit un écart important à la référence.
+
+
+```{r metriques_ihc, fig.width=13, fig.height = 6, dpi=300}
+graph<- graph_metriques_IHC_dept(
+  data = last_ope_dept,
+  bornes_indice = bornes_metriques_IHC
+)
+graph
+```
+
+::: {custom-style="TitresFigures"}
+Figure 7 : Distribution des notes obtenues pour les métriques de l'IHC, pour les stations du département `r params$code_departement` - `r params$libelle_departement`, en distinguant les stations utilisées ou non comme références dans les modèles.
+:::
+
+::: {custom-style="TitreTableaux"}
+Tableau 2 : Résultats d'IHC et de ses métriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangés notes IHC décroissantes.
+:::
+
+```{r table_resume_IHC}
+table_resume <- mef_table_stations_note_dept(
+  data=last_ope_dept
+)
+
+table_resume
+```
+
+
+```{r ggtern, fig.width=14, fig.height = 8, dpi=300}
+graph_granulo <- graph_granulo_dept(
+  data_region= last_ope_region ,
+  cd_dept = params$code_departement
+)
+
+graph_granulo
+```
+
+::: {custom-style="TitresFigures"}
+Figure 8 : Triangle granulométrique présentant les proportions de fractions granulométriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`. Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+:::
+
+
+::: {custom-style="TitreTableaux"}
+Tableau 3 : Proportion de chaque fraction granulométriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par % de fines croissants.
+:::
+
+```{r table_resume}
+table <- flextable_granulo_dept(
+  data=last_ope_dept
+)
+
+table
+```
+
+
+## 3- Commentaires sur les stations
+lien avec retours SD
+
+
+# Bibliographie
+
+\newpage
+# Annexes
+
+::: {custom-style="TitresFigures"}
+Annexe 1 : Détail des 3 classes d'occupation du sol de niveau 2 les plus présentes pour chacune des `r resume_dept$n_sta` stations du département `r params$code_departement` - `r params$libelle_departement`. 
+:::
+
+
+```{r}
+table <-flextable_CLC(stations_CLC_dept)
+table
+```
+
+\newpage
+::: {custom-style="TitresFigures"}
+Annexe 2 : Détail des résultats des 6 paramètres caractérisant l'hydromorphologie des cours d'eau obtenus pour les stations du département `r params$code_departement` - `r params$libelle_departement`
+:::
+
+```{r}
+annexe_params <- flextable_params(last_ope_dept)
+annexe_params
+```
+
+
