@@ -1,15 +1,15 @@
 ---
-title: "Bilan des données CARHYCE par département: `r params$libelle_departement` (`r params$code_departement`) "
+title: "Bilan des données CARHYCE par département : `r params$libelle_departement` (`r params$code_departement`) "
 output:
   word_document:
     reference_docx: css/ofb_theme_word.docx
 
 params:
-  author: "Auteurs : MOURGUES Julia, BOUCHET Léa, RIVIERE Camille, RICHARD Benoit" 
+  author: "Auteurs : MOURGUES Julia, BOUCHET Léa, RIVIERE Camille" 
   service: "Direction Régionale Normandie"
   structure: "Office Français de la biodiversité"
-  code_departement: "76"
-  libelle_departement: "Seine-Maritime"
+  code_departement: "50"
+  libelle_departement: "Manche"
 ---
 
 ::: {custom-style="structure"}
@@ -67,27 +67,29 @@ data_valo_dept <- data_valo_operation %>%
   filter(SME_CD_DEPARTEMENT==params$code_departement)
 
 last_ope_dept <- table_last_ope(data_valo_dept)
+
+stations <- last_ope_dept$`Code station`
 ```
 
 
 
 # Présentation du protocole CARHYCE
 
-L'hydromorphologie correspond à l'étude des caractéristiques physiques des cours d'eau et de leur dynamique. Dans le cadre de la Directive Cadre sur l'Eau (DCE), elle est suivie par l'Office Français de la Biodiversité à travers le réseau CARHYCE (CAractérisation HYdromorphologique des Cours d'Eau). Mis en place en 2009, ce dispositif national a pour objectif de caractériser et de suivre l'évolution de l'hydromorphologie des cours d'eau prospectables à pieds. Les données acquises contribuent notamment à l'évaluation du bon état écologique des masses d'eau. 
+L'hydromorphologie correspond à l'étude des caractéristiques physiques des cours d'eau et de leur dynamique. Dans le cadre de la Directive Cadre sur l'Eau (DCE), elle est suivie par l'Office Français de la Biodiversité à travers le réseau CARHYCE (CAractérisation HYdromorphologique des Cours d'Eau). Mis en place en 2009, ce dispositif national a pour objectif de caractériser et de suivre l'évolution de l'hydromorphologie des cours d'eau prospectables à pieds. Les données acquises contribuent notamment à l'évaluation de l'état hydromorphologique des cours d'eau et participent à l'évaluation de leur état écologique.
 Le réseau CARHYCE comprend 2579 stations (Gob et al., 2025) réparties sur l'ensemble du territoire national. Ces stations sont prospectées tous les 6 à 7 ans par l'OFB ou par des bureaux d'études mandatés. 
 
-Les relevés terrains reposent sur la caractérisation de 4 compartiments principaux du cours d'eau:
+Les relevés terrains reposent sur la caractérisation de 4 compartiments principaux du cours d'eau :
 
-- la géométrie du lit ;
-- l'hydrologie ;
-- la granulométrie du substrat ;
-- l'état de la ripisylve et des berges.
+- La géométrie du lit ;
+- L'hydrologie ;
+- La granulométrie du substrat ;
+- L'état de la ripisylve et des berges.
 
 
 Les données brutes collectées sont ensuite saisies sur la plateforme CARHYCE (https://carhyce.eaufrance.fr). Elles sont également valorisées sur l'Interface d'Exploitation des Données CARHYCE (IED CARHYCE, https://analytics.huma-num.fr/ied_carhyce/), qui est mise à jour tous les 6 mois et permet de visualiser les résultats de différents indicateurs calculés pour chaque station. 
 
 \newpage
-# Information générales sur le département
+# Informations générales sur le département
 
 ```{r}
 resume_dept <- data_valo_dept %>% 
@@ -116,7 +118,7 @@ nombre_HER2_dept <- data_valo_dept %>%
 ```
 
 **`r resume_dept$n_sta` stations** sont suivies dans le département `r params$code_departement` - `r params$libelle_departement`.
-Elles sont réparties sur les `r nombre_HER1_dept$n_HER1` hydro-éco-régions de niveau 1 suivantes: `r nombre_HER1_dept$noms_HER1`. Ce sont des entités spatiales homogènes du point de vue de la géologie, du relief et du climat. Le territoire est aussi composé des `r nombre_HER2_dept$n_HER2` hydro-éco-régions de niveau 2 suivantes: `r nombre_HER2_dept$noms_HER2`, qui sont des entités spatiales homogènes du point de vue hydromorphologique.
+Elles sont réparties sur les `r nombre_HER1_dept$n_HER1` hydro-éco-régions de niveau 1 suivantes : `r nombre_HER1_dept$noms_HER1`. Ce sont des entités spatiales homogènes du point de vue de la géologie, du relief et du climat. Le territoire est aussi composé des `r nombre_HER2_dept$n_HER2` hydro-éco-régions de niveau 2 suivantes : `r nombre_HER2_dept$noms_HER2`, qui sont des entités spatiales homogènes du point de vue hydromorphologique.
 
 
 ```{r map_dept, message=FALSE, warning=FALSE, fig.width=12, fig.height =5.5, dpi=300}
@@ -184,7 +186,8 @@ Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 200
 
 ```{r}
 stations_CLC_dept <- stations_CLC %>% 
-  filter(SME_CD_DEPARTEMENT== params$code_departement)
+  filter(SME_CD_DEPARTEMENT== params$code_departement,
+         Code_station_SANDRE %in% stations)
 ```
 
 
@@ -202,12 +205,13 @@ Figure 3 : Proportion des surfaces occupées par les différentes classes d'occu
 
 Les données PRHYMO 2024 ont été utilisées pour caractériser les pressions s'exerçant sur les stations. A l'échelle des tronçons hydrographiques, ces données fournissent des indicateurs relatifs aux probabilités d'altération des trois composantes majeures du fonctionnement hydromorphologique des cours d'eau : l'hydrologie, la morphologie et la continuité écologique.
 
-Les informations issues de PRHYMO ont été associées aux stations par jointure spatiale avec l’USRA la plus proche. Afin de tenir compte du fait que certaines stations sont situées en amont de l’USRA associée, les valeurs des indicateurs ont été calculées comme la moyenne entre les données de cette USRA et celles de l’USRA immédiatement en amont lorsquelles appartiennent au meme tronçon géomorphologiquement homogène. Cette méthode permet d’obtenir des indicateurs de pression ainsi que des probabilités d’altération plus représentatifs des conditions hydromorphologiques susceptibles d’influencer chaque station.
+Les informations issues de PRHYMO ont été associées aux stations par jointure spatiale avec l’USRA la plus proche. Afin de tenir compte du fait que certaines stations sont situées en amont de l’USRA associée, les valeurs des indicateurs ont été calculées comme la moyenne entre les données de cette USRA et celles de l’USRA immédiatement en amont lorsqu'elles appartiennent au même tronçon géomorphologiquement homogène. Cette méthode permet d’obtenir des indicateurs de pression ainsi que des probabilités d’altération plus représentatifs des conditions hydromorphologiques susceptibles d’influencer chaque station.
 
 
 ```{r}
 pressions_amont_dept <- CARHYCE_usra_amont_pressions %>% 
-  filter(SME_CD_DEPARTEMENT== params$code_departement)
+  filter(SME_CD_DEPARTEMENT== params$code_departement,
+         Code_station_SANDRE %in% stations)
 ```
 
 ```{r graph_pressions, fig.width=14, fig.height = 10, dpi=300}
@@ -223,19 +227,19 @@ Figure 4 : Distribution des indicateurs de pression calculés pour les USRA asso
 \newpage
 # Paramètres d'hydromorphologie des cours d'eau
 
-Dans cette partie nous nous intéressons à 6 paramètres d'hydromorphologie susceptibles de mettre en évidence, des dysfonctionnements hydromorphologiques .
+Dans cette partie nous nous intéressons à 6 paramètres d'hydromorphologie susceptibles de mettre en évidence, des dysfonctionnements hydromorphologiques.
 
-- **Le coefficient de sinuosité**: Il est considéré que plus un cours d'eau est sinueux, meilleur et son état. Une valeur faible ( 0 à 1.05) de ce paramètre traduit un cours d'eau quasiment rectiligne, tandis qu'une valeur supérieure à 1.25 correspond à un cours d'eau sinueux à méandriforme (Malavoi et Bravard, 2010).
+- **Le coefficient de sinuosité** : Il est considéré que plus un cours d'eau est sinueux, meilleur et son état. Une valeur faible (0 à 1.05) de ce paramètre traduit un cours d'eau quasiment rectiligne, tandis qu'une valeur supérieure à 1.25 correspond à un cours d'eau sinueux à méandriforme (Malavoi et Bravard, 2010).
 
 - **Le débit plein bord**.
 
 - **La pente de la ligne d'eau**.
 
-- **Puissance spécifique à plein bord**: Ce paramètre permet de déterminer la capacité d'auto-ajustement du cours d'eau. Une valeur faible traduit des cours d'eau inactif ou présentant des puissances faibles, incapables de s'auto-ajuster. Tandis que des valeurs supérieurs à 35 caractérisent des cours d'eau capables de s'auto-ajuster aux contraintes extérieures (Petit et al., 2005).
+- **Puissance spécifique à plein bord** : Ce paramètre permet de déterminer la capacité d'auto-ajustement du cours d'eau. Une valeur faible traduit des cours d'eau inactif ou présentant des puissances faibles, incapables de s'auto-ajuster. Tandis que des valeurs supérieures à 35 caractérisent des cours d'eau capables de s'auto-ajuster aux contraintes extérieures (Petit et al., 2005).
 
-- **Le rapport largeur/ Profondeur à plein bord**: Ce paramètre est indicateur de l'activité géodynamique d'un cours d'eau. "Lles cours d’eau à dynamique plutôt active, caractérisés par des processus érosifs latéraux importants et des apports solides assez élevés, ont des rapports l/p plutôt forts  (20 ou plus)". Le rapport l/p donne aussi des indications sur la cohésion des berges : plus celles-ci sont cohésives, plus les cours d’eau sont étroits et profonds, et donc la valeur du paramètre est faible (Malavoi et Bravard, 2010 ; Gob et al., 2014).
+- **Le rapport largeur/ Profondeur à plein bord** : Ce paramètre est indicateur de l'activité géodynamique d'un cours d'eau. "Les cours d’eau à dynamique plutôt active, caractérisés par des processus érosifs latéraux importants et des apports solides assez élevés, ont des rapports l/p plutôt forts  (20 ou plus)". Le rapport l/p donne aussi des indications sur la cohésion des berges : plus celles-ci sont cohésives, plus les cours d’eau sont étroits et profonds, et donc la valeur du paramètre est faible (Malavoi et Bravard, 2010 ; Gob et al., 2014).
 
-- **Le score ripisylve**: Il est considéré que plus le score riisylve est élevé, plus l'état de la ripisylve est bon du point de vue hydromorphologique, traduisant une végétation rivulaire dense et continue permettant de limiter l’érosion des berges et de retenir les sédiments par exemple (Palagi, 2024); 
+- **Le score ripisylve** : Il est considéré que plus le score ripisylve est élevé, plus l'état de la ripisylve est bon du point de vue hydromorphologique, traduisant une végétation rivulaire dense et continue permettant de limiter l’érosion des berges et de retenir les sédiments par exemple (Palagi, 2024). 
 
 ```{r graph_params_hydromorpho, fig.width=14, fig.height = 6, dpi=300}
 histo_hydromorpho <- graph_params_hydromorpho(data=last_ope_dept )
@@ -247,6 +251,14 @@ histo_hydromorpho
 Figure 5 : Distribution des résultats de 6 paramètres caractérisant l'hydromorphologie des cours d'eau obtenus pour les stations du département `r params$code_departement` - `r params$libelle_departement`. Les classes qui apparaissent sur les graphiques (Faible, Moyen, Fort) correspondent à l'écart par rapport à la situation de référence.
 :::
 
+::: {custom-style="TitreTableaux"}
+Tableau 1  : Détail des résultats des 6 paramètres caractérisant l'hydromorphologie des cours d'eau obtenus pour les stations du département `r params$code_departement` - `r params$libelle_departement`
+:::
+
+```{r}
+annexe_params <- flextable_params(last_ope_dept)
+annexe_params
+```
 
 \newpage
 # Indicateur Hydromorphologique CARHYCE (IHC)
@@ -257,12 +269,12 @@ L'IHC est un indicateur multiparamétrique permettant d'évaluer l'état hydromo
   
 Il prend en compte les métriques suivantes :  
 
-- Géométrie du lit (GH, correspond à l'Indicateur Morphologique Global) ;
-- Diversité des formes (Dfor, évalue la diversité des faciès d'écoulement) ;
-- Diversité du substrat (Dsub, prend en compte la mobilité potentielle du substrat des radiers et le taux de fines observé à l'échelle de la station ) ;
-- Présence d'habitats caractéristiques (Hab, prend en compte l'indice de diversité des habitats caractéristiques et leur indice d'occupation) ;
-- Ripisylve (Rip, considérée à patir du score ripisylve et de la naturalité de la végétation) ;
-- Artificialité des berges (Art, évaluée à partir des relevés de matériaux des berges notés à l'échelle de chaque tansect).  
+- **Géométrie du lit** : notée GH, elle évalue l'altération de la géométrie du chenal et repose sur l'Indicateur Morphologique Global. Cet indicateur prend en compte 6 paramètres : la largeur, la profondeur, la surface mouillée, la pente de la ligne d'eau, la profondeur des mouilles et le rapport largeur / profondeur à plein bord.
+- **Diversité des formes** : notée Dfor, elle évalue la diversité des faciès d'écoulement.
+- **Diversité du substrat** : notée Dsub, elle prend en compte la mobilité potentielle du substrat des radiers et le taux de fines observé à l'échelle de la station.
+- **Présence d'habitats caractéristiques** : notée Hab, elle prend en compte l'indice de diversité des habitats caractéristiques et leur indice d'occupation.
+- **Ripisylve** : notée Rip, elle est évaluée à partir du score ripisylve et de la naturalité de la végétation.
+- **Artificialité des berges** : notée Art, elle est évaluée à partir des relevés de matériaux des berges notés à l'échelle de chaque transect.  
   
 Une note est associée à chaque métrique puis ces notes sont additionnées de la façon suivante :   
 **(GH + Dfor + Dsub + Hab + Rip + Art) / Note maximale**   
@@ -350,7 +362,7 @@ n_sta_note_IHC_dept <- last_ope_dept %>%
 ```
 
 ::: {custom-style="TitreTableaux"}
-Tableau 1 : Nombre de stations par classe de notes d'écart IHC pour le département `r params$code_departement` - `r params$libelle_departement`.
+Tableau 2 : Nombre de stations par classe de notes d'écart IHC pour le département `r params$code_departement` - `r params$libelle_departement`.
 :::
 
 ```{r table_n_sta_note_IHC}
@@ -372,7 +384,7 @@ carte_IHC <- creer_carte_indice_dept(data_valo = last_ope_dept,
 
 ```
 
-```{r print_map_IHC, fig.width=10, fig.height = 5.5, dpi=400}
+```{r print_map_IHC, fig.width=10, fig.height = 5, dpi=400}
 #si dept = 50, mettre: fig.width=6, fig.height = 6.8
 #sinon mettre: fig.width=10, fig.height = 5.5
 carte_IHC
@@ -403,7 +415,7 @@ Figure 7 : Distribution des notes obtenues pour les métriques de l'IHC, pour le
 :::
 
 ::: {custom-style="TitreTableaux"}
-Tableau 2 : Résultats d'IHC et de ses métriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangés notes IHC décroissantes.
+Tableau 3 : Résultats d'IHC et de ses métriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangés notes IHC décroissantes.
 :::
 
 ```{r table_resume_IHC}
@@ -415,6 +427,7 @@ table_resume
 ```
 
 
+#### Substrat
 ```{r ggtern, fig.width=14, fig.height = 8, dpi=300}
 graph_granulo <- graph_granulo_dept(
   data_region= last_ope_region ,
@@ -430,7 +443,7 @@ Figure 8 : Triangle granulométrique présentant les proportions de fractions gr
 
 
 ::: {custom-style="TitreTableaux"}
-Tableau 3 : Proportion de chaque fraction granulométriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par % de fines croissants.
+Tableau 4 : Proportion de chaque fraction granulométrique pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par % de fines croissants.
 :::
 
 ```{r table_resume}
@@ -442,11 +455,33 @@ table
 ```
 
 
-## 3- Commentaires sur les stations
-lien avec retours SD
+## 3- Discussion
 
 
+# Conclusion
+
+\newpage
 # Bibliographie
+
+Gob F., Bilodeau C., Thommeret N., Belliard J., Albert M.-B., Tamisier V., Baudoin J.-M. et Kreutzenberger K. (2014). Un outil de caractérisation hydromorphologique des cours d’eau pour l’application de la Directive-cadre sur l’eau en France (CARHYCE). Géomorphologie : relief, processus, environnement, 20(1), 57-72. https://doi.org/10.4000/geomorphologie.10497
+
+Gob F., Thommeret N., Bilodeau C., Tamisier V., Rivière R. et Kreutzenberger K. (2025). Assessing the morphological alteration of river reaches from 15 years of measurements: French hydromorphological database and indicators (CARHYCE). Geomorphology, 479, 109737. https://doi.org/10.1016/j.geomorph.2025.109737
+
+Gob F., Thommeret N., Guéguen J., Bilodeau C., Hamadouche P., Rivière R. et Kreutzenberger K. (2025). Indicateur hydromorphologique résultant de la méthode CARHYCE ou IHC : pour l’évaluation intégratrice et multiparamétrique du fonctionnement physique des cours d’eau. Programme CARHYCE IV, rapport scientifique et technique final. Office français de la biodiversité (OFB) / Centre national de la recherche scientifique (CNRS), 50 p.
+
+Malavoi J.-R. et Bravard J.-P. (2010). Éléments d’hydromorphologie fluviale. Vincennes : Office national de l’eau et des milieux aquatiques (ONEMA), 224 p. (Collection Comprendre pour agir). ISBN 978-2-9516393-2-4.
+
+Palagi I. (2024). Étude de l’état hydromorphologique circonstancié des cours d’eau des Hauts-de-France selon le protocole CARHYCE. Rapport final. Office français de la biodiversité.
+
+Petit F., Hallot E., Houbrechts G. et Mols J. (2005). Évaluation des puissances spécifiques de rivières de Moyenne et de Haute Belgique. Bulletin de la Société géographique de Liège, 46.
+
+# Sources des données
+
+Copernicus Land Monitoring Service. CORINE Land Cover (CLC). Disponible sur : https://land.copernicus.eu/en/products/corine-land-cover (consulté le 03/12/2026).
+
+Gob F., Thommeret N., Bilodeau C., Guéguen J., Tamisier V., Duval E., Legentil C., Grancher D., Raufaste S., Baudoin J.-M. et Kreutzenberger K. Interface d’exploitation des données CARHYCE [application en ligne]. Laboratoire de Géographie Physique - OFB. Disponible sur : https://analytics.huma-num.fr/ied_carhyce/ (consulté le 03/12/2026).
+
+Grosprêtre L., Despres D., Ribot N., Valette L., Piffady J. et Kreutzenberger K. (2024). Plateforme Pressions et Risques d’Impacts HYdroMOrphologiques (PRHYMO) : données et résultats. Version 062024.1.2, juin 2024. Office français de la biodiversité, Dynamique Hydro, Neogeo Technologies, Geospatial Solutions, Institut national de recherche pour l’agriculture, l’alimentation et l’environnement (INRAE).
 
 \newpage
 # Annexes
@@ -462,13 +497,17 @@ table
 ```
 
 \newpage
+
 ::: {custom-style="TitresFigures"}
-Annexe 2 : Détail des résultats des 6 paramètres caractérisant l'hydromorphologie des cours d'eau obtenus pour les stations du département `r params$code_departement` - `r params$libelle_departement`
+Annexe 2 : Détail des résultats des 6 indicateurs de pression calculés pour les USRA associées aux des `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
 :::
 
 ```{r}
-annexe_params <- flextable_params(last_ope_dept)
-annexe_params
+annexe_pressions <- flextable_pression_dept(pressions_amont_dept)
+annexe_pressions
 ```
+
+
+
 
 
