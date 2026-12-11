@@ -1,15 +1,18 @@
 ---
-title: "3_Preparation_donnees_CLC"
+title: "Préparation des données d'occupation du sol associées aux stations"
 output: html_document
 ---
 
+# Installaton
+
+## Chargement des packages
 ```{r}
 library(sf)
 library(dplyr)
 library(readxl)
 ```
 
-
+## Chargement des données stations
 ```{r}
 stations <- st_read(here::here("Data/clean_data", 
                                "stations_HER_str.gpkg")) %>% 
@@ -46,47 +49,52 @@ stations <- st_read(here::here("Data/clean_data",
 
 ```
 
+
 # Préparer les données d'occupation du sol à partir des données Corine Land Cover
 
-
+## Import des données
 ```{r}
+#import des données
 clc_NOR <- st_read("R:/SIG/DR/REFERENTIEL/CORINE_LAND_COVER/CLC_2018/CLC_2018_Normandie.gpkg")
 clc_legend <- read_excel("R:/SIG/DR/REFERENTIEL/CORINE_LAND_COVER/CLC_2018/Legend/clc_legend.xls")
 ```
 
+## Jointure entre les données et les légendes
 ```{r}
 clc_NOR2 <- clc_NOR %>% 
   left_join(clc_legend %>% 
               select(CLC_CODE,
-                     LABEL2,
-                     RGB),
+                     LABEL2, #label des classes de niveau 2, en anglais
+                     RGB), #couleur associée à la classe
             by=c("code_18"="CLC_CODE"))
 ```
 
 
+# Extraction des données dans des buffer de 2 500m de rayon autour des stations
 ```{r}
-# Création des buffers de 2500 m
+# Création des buffers de 2500 m autour de chaque station
 stations_buffer <- st_buffer(stations, dist = 2500)
 
-# Identifiant unique des stations
+# Attribuer un identifiant unique des stations
 stations_buffer <- stations_buffer %>%
   mutate(id_station = row_number())
 
-# Intersection buffer × CLC
+# Intersection buffer des station avec les polygones Corine Land Cover
 inter_clc <- st_intersection(
   stations_buffer %>% select(id_station),
   clc_NOR2
 )
 
-# Surface de chaque polygone intersecté (m²)
+# Calculer la surface de chaque polygone issu de l'intersection 
 inter_clc <- inter_clc %>%
-  mutate(surface_ha = as.numeric(st_area(.)/ 10000)) %>% 
+  mutate(surface_ha = as.numeric(st_area(.)/ 10000)) %>% #convertiren hectares
   distinct()
-
 ```
 
 
 ```{r}
+# Calculer, pour chaque station et chaque classe CLC,
+# la surface totale présente dans le buffer
 surf_clc_station <- inter_clc %>%
   st_drop_geometry() %>%
   group_by(id_station,LABEL2) %>%
@@ -94,7 +102,7 @@ surf_clc_station <- inter_clc %>%
     surface_ha = round(sum(surface_ha),3),
     .groups = "drop"
   )
-
+# calculer la proportion occupée par chaque classe dans le buffer
 surf_clc_station <- surf_clc_station %>%
   group_by(id_station) %>%
   mutate(
@@ -104,6 +112,7 @@ surf_clc_station <- surf_clc_station %>%
 ```
 
 ```{r}
+#jointure entre la table des informations des stations et les données d'occupation du sol calculées
 stations_CARHYCE_CLC <- stations_buffer %>% 
   left_join(
     surf_clc_station,
@@ -113,6 +122,7 @@ stations_CARHYCE_CLC <- stations_buffer %>%
 ```
 
 ```{r}
+#créer un dictionnaire pour associer les labels anglais avec leur versions en français.
 dico_clc_niv2 <- tibble::tribble(
   ~label2_en, ~label2_fr, ~couleur,
   "Urban fabric", "Zones urbanisées", "#E6004D",
@@ -134,11 +144,13 @@ dico_clc_niv2 <- tibble::tribble(
 
 )
 
+#associer les labels anglais à ceux français dans la table
 stations_CARHYCE_CLC <- stations_CARHYCE_CLC%>% 
   left_join(dico_clc_niv2,
             by=c("LABEL2"="label2_en"))
 ```
 
+# Sauvegarder les données
 ```{r}
 st_write(
   stations_CARHYCE_CLC,

@@ -4,7 +4,7 @@ output: html_document
 ---
 
 Ce script permet de télécharger les données CARHYCE depuis l'IED, puis de les importer sur R afin de créer une table commune.
-Cette table nous permettra ensuite de réaliser la valorisation ce ces données à l'echelle de la région, des HER2 et des départements.
+Cette table nous permettra ensuite de réaliser la valorisation ce ces données à l'échelle de la région, des HER2 et des départements.
 
 # 1. Procédure de téléchargement des données
 
@@ -121,6 +121,8 @@ stations_2 <- stations %>%
 
 ```
 ```{r}
+#importer les données CARHYCE par bassin
+#permet de lire le dernier fichier, dans le cas où il y a plusieurs fichiers dans le dossier
 export_04 <- lecture_dernier_fichier(chemin="../Data/raw_data/export_04")
 export_03 <- lecture_dernier_fichier(chemin="../Data/raw_data/export_03")
 ```
@@ -178,29 +180,17 @@ data_valo_operation <- bind_rows(export_03, export_04) %>%
 saveRDS(data_valo_operation,
         here("Data/clean_data", "data_valo_operation.rds"))
 ```
+
 La table contenant les données de valorisation est composée de plus de 100 variables dont les noms peuvent être abstrait.
 Nous avons donc créé un dictionnaire expliquant ces variables. Il a été complété à la main sur Excel, la version complétée est disponible au chemin 
 ~/valorisation_CARHYCE/Data/dictionnaire_variables_ope_complet.xlsx.
 
-```{r}
-#création d'un dictionnaire des variables étudiées
-# A faire une seule fois!!!
-# dictionnaire_variables_ope <- tibble(
-#   variable = names(valo_operation),
-#   description = ""
-# )
-# 
-# write_xlsx(
-#   dictionnaire_variables_ope,
-#   "../Output/dictionnaire_variables_ope.xlsx"
-# )
-```
 
 
 ### b. Ensemble des données de la dernière opération pour chaque station.
 
 Dans le cadre de la valorisation des données, nous allons étudier seulement les dernières opérations réalisées sur nos stations. 
-On créé donc une table contenant seulement les dernieres opérations.
+On créé donc une table contenant seulement les dernières opérations.
 
 ```{r}
 # objet contenant les variables à transformer au format numérique
@@ -305,6 +295,7 @@ save(resume_region_total,
 ```
 ### d. Données IHC à l'échelle de la région et HER 1
 ```{r data_IHC_region, results='hide'}
+#table de référence de l'IHC
 ref_IHC <- creation_table_ref(
   bornes_IHC,
   note = c(
@@ -337,6 +328,7 @@ save(
 ### e.Données IMG à l'échelle de la région et HER 1
 
 ```{r}
+#table de référence de l'IMG
 ref_IMG <- creation_table_ref(
   bornes_IMG,
   note = c(
@@ -392,5 +384,10 @@ save(
     metriques_Dfor_HER2_long,
     metriques_Rip_HER2_long,
     file = "../Data/clean_data/tables_valo_HER2.rda")
+
+save(
+    pred_armoricain,
+    pred_tables_calcaires,
+    file = "../Data/clean_data/predictions_modeles.rda")
 ```
 

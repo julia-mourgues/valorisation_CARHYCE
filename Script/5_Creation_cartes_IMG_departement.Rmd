@@ -276,7 +276,7 @@ ggplot2::ggsave(
 #Faire une copie sur le réseau
 file.copy(
   "../Output/Cartes_SD/carte_IMG_14.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_14.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/4_Valorisation/3_Cartes_IMG_SD/carte_14.jpg",
   overwrite = TRUE
 )
 ```
@@ -297,7 +297,7 @@ ggplot2::ggsave(
 #Faire une copie sur le réseau
 file.copy(
   "../Output/Cartes_SD/carte_IMG_27.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_27.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/4_Valorisation/3_Cartes_IMG_SD/carte_27.jpg",
   overwrite = TRUE
 )
 ```
@@ -322,7 +322,7 @@ ggplot2::ggsave(
 #Faire une copie sur le réseau
 file.copy(
   "../Output/Cartes_SD/carte_IMG_50.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_50.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/4_Valorisation/3_Cartes_IMG_SD/carte_50.jpg",
   overwrite = TRUE
 )
 ```
@@ -342,7 +342,7 @@ ggplot2::ggsave(
 #Faire une copie sur le réseau
 file.copy(
   "../Output/Cartes_SD/carte_IMG_61.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_61.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/4_Valorisation/3_Cartes_IMG_SD/carte_61.jpg",
   overwrite = TRUE
 )
 ```
@@ -363,7 +363,7 @@ ggplot2::ggsave(
 #Faire une copie sur le réseau
 file.copy(
   "../Output/Cartes_SD/carte_IMG_76.jpg",
-  "R:/Public/04_SRC/CARHYCE/CDD/Valorisation/cartes_IMG_SD/carte_76.jpg",
+  "R:/Public/04_SRC/CARHYCE/CDD/4_Valorisation/3_Cartes_IMG_SD/carte_76.jpg",
   overwrite = TRUE
 )
 ```

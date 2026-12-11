@@ -1,14 +1,19 @@
 ---
-title: "traitement_SIG"
+title: "Prépraration des données des USRA + USRA amont associées aux stations"
 output: html_document
 ---
 
+# Installation
+
+## Chargement packages
 ```{r}
 library(sf)
 library(dplyr)
 ```
 
+## Chargement données
 ```{r}
+#table contenant les stations étudiées, avec les rangs de strahler et les HER2
 stations <- st_read(here::here("Data/clean_data/", 
                                "stations_HER_str.gpkg")) %>% 
   select(
@@ -42,15 +47,19 @@ stations <- st_read(here::here("Data/clean_data/",
         TRUE ~ CdHER2
       )) %>% 
   distinct()
+```
 
+```{r}
 #Départements de Normandie
 dept_normandie <- sf::st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"),
                               quiet = TRUE)
 
+#Hydroécorégions de niveau 2
 HER2 <- sf::read_sf(here::here("Data/raw_data/qgis", "Hydroecoregion2.gpkg"))  %>%
   st_transform(st_crs(stations)) %>% 
   sf::st_intersection(dept_normandie) #sélection par intersection
 
+# Regrouper certaines HER2 pour l'étude
 HER2_regroup <- HER2%>% 
   mutate(
       NomHER2_modif = case_when(
@@ -82,20 +91,23 @@ st_write(
 ```
 
 # Préparer les données de pressions à partir des données PRHYMO
+
+## Importer les données PRHYMO
 ```{r}
-dept_normandie <- st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"))
 usra_LB <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_loire_bretagne_062024_1_2/usra_synthese.shp")
 usra_SN <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_seine_normandie_062024_1_2/usra_synthese.shp")
 ```
 
-
+## Découper les couches USRA sur la Normandie
 ```{r}
 #Découper les couches USRA pour garder la zone correspondant à la Normandie
+#bassin Loire-Bretagne
 usra_LB_NOR <- st_intersection(
   usra_LB,
   dept_normandie
 )
 
+#Bassin Seine-Normandie
 usra_SN_NOR <- st_intersection(
   usra_SN,
   dept_normandie
@@ -118,14 +130,16 @@ st_write(
 )
 ```
 
+
+## Identifier les USRA les plus proches des stations
 ```{r}
-#identifier les tronçons les plus proches de nos stations
+  #identifier les USRA les plus proches de nos stations
 indice_usra <- st_nearest_feature(
   stations,
   usra_NOR)
 ```
 
-
+## Associer les données des USRA aux stations
 ```{r}
 #Faire une jointure pour associer les données des USRA à nos stations
 stations_final <- stations  %>% 
@@ -136,17 +150,21 @@ stations_final <- stations  %>%
   ) %>% 
   distinct() 
 
+#identifier les USRA se situant juste en amont de chaque USRA étudié
 stations_final2 <- stations_final %>%
   mutate(
     usra_index_prec = usra_index - 1,
     code_usra_prec = paste0(tgh_id, "_",usra_index_prec)
   )
 
+#extraire la liste des USRA précédents, qui seront ajoutés dans la table
 usra_prec_liste <- unique(stations_final2$code_usra_prec)
 ```
 
 
 ```{r}
+#pour chaque station, faire une jointure avec l'ensemble des données du tronçon hydrographique
+#puis garder seulement les informations des tronçons de la liste usra_prec_liste
 usra_prec <- stations  %>% 
   bind_cols(
     st_drop_geometry(
@@ -163,6 +181,7 @@ usra_prec <- stations  %>%
 ```
 
 ```{r}
+#faire une joiture entre la tbla contenant les usra les plus proche et celle contenant les usra amont
 data_usra_amont <- 
   bind_rows(stations_final2 %>% 
             select(-usra_index_prec,
@@ -172,7 +191,9 @@ data_usra_amont <-
   arrange(tgh_id)
 ```
 
+## Arrangement des données
 ```{r}
+#objet contenant les variables qui sur lesquelles seront groupées les données
 var_group <- c(
   "Code_station_SANDRE",
   "SME_LB_STATION_MESURE_EAUX_SURFACE",
@@ -194,6 +215,7 @@ var_group <- c(
 
 
 ```{r}
+#objet contenant les variables d'étude des pressions
 vars_pression <- c(
   "agri3w_v", # taux d'agriculture intensive à proximité du lit mineur, en %
     "agribv_v", #taux de cultures agricoles intensives dans le bv, en %
@@ -212,6 +234,7 @@ vars_pression <- c(
     "veget30_v", #taux de boisement 30 m de part et d'autre du lit mineur théorique, en %
     "veget60_v" #taux de boisement 60 m de part et d'autre du lit mineur théorique, en %
 )
+
 CARHYCE_pressions1 <- data_usra_amont %>% 
   select(
     all_of(var_group),
@@ -222,11 +245,13 @@ CARHYCE_pressions1 <- data_usra_amont %>%
 
 CARHYCE_usra_amont_pressions <- CARHYCE_pressions1%>% 
   group_by(across(all_of(var_group)))%>%
+  #pour chaque variable pression, on fait la moyenne entre les deux valeurs (USRA et USRA amont)
   summarise(
     across(
       all_of(vars_pression),
       ~ mean(.x, na.rm = TRUE)
     ),
+    #on fait une somme entre les deux longueurs
     longueur= sum(longueur, na.rm=TRUE),
     .groups = "drop"
   )
@@ -234,6 +259,13 @@ CARHYCE_usra_amont_pressions <- CARHYCE_pressions1%>%
 ```
 
 ```{r}
+# Calcul des probabilités moyennes d'altération pour chaque groupe
+#
+# Les probabilités d'altération des différentes composantes
+# hydrologiques, de continuité et de morphologie sont agrégées
+# par groupe d'étude défini dans var_group.
+
+#objet contenant les variables d'étude des probabilités d'altération
 vars_proba_alteration<- c(
   "hyd_dyn1",
   "hyd_dyn2",
@@ -286,6 +318,9 @@ vars_proba_alteration<- c(
   "mor_ssl4",
   "mor_ssl5"
 )
+
+# Conserver les variables de regroupement et des probabilités
+# d'altération, puis suppression des doublons
 CARHYCE_alteration_1 <- data_usra_amont %>% 
   select(
     all_of(var_group),
@@ -293,6 +328,7 @@ CARHYCE_alteration_1 <- data_usra_amont %>%
   ) %>% 
   distinct() 
 
+# Calcul de la probabilité moyenne d'altération pour chaque groupe
 CARHYCE_alteration_2 <- CARHYCE_alteration_1%>% 
   group_by(across(all_of(var_group)))%>%
   summarise(
@@ -306,6 +342,13 @@ CARHYCE_alteration_2 <- CARHYCE_alteration_1%>%
 
 
 ```{r}
+# Détermination de la classe d'altération dominante pour chaque thème
+#
+# Pour chaque famille d'altération (hydrologie, continuité,
+# morphologie...), la classe dont la probabilité moyenne est la plus
+# élevée est identifiée puis convertie en libellé.
+
+# Préfixes des thèmes d'altération étudiés
 alt_vars <- c(
   "hyd_dyn",
   "hyd_qte",
@@ -319,6 +362,7 @@ alt_vars <- c(
   "mor_ssl"
 )
 
+# Libellés des classes d'altération
 classes <- c(
   "Très faible",
   "Faible",
@@ -327,8 +371,11 @@ classes <- c(
   "Très forte"
 )
 
+
 CARHYCE_alteration_3 <- CARHYCE_alteration_2
 
+# Identification de la classe d'altération la plus probable pour
+# chaque paramètre
 for(v in alt_vars){
 
   cols <- paste0(v, 1:5)
@@ -349,6 +396,8 @@ for(v in alt_vars){
 
 }
 
+#Conserver les variables de regroupement et des classes
+# d'altération dominantes
 CARHYCE_usra_amont_alteration <- CARHYCE_alteration_3 %>% 
   select(
     all_of(var_group),
@@ -365,6 +414,7 @@ CARHYCE_usra_amont_alteration <- CARHYCE_alteration_3 %>%
 ```
 
 
+# Sauvegarder les données
 ```{r}
 save(CARHYCE_usra_amont_pressions,
      CARHYCE_usra_amont_alteration,

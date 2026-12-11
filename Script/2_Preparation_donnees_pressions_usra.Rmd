@@ -1,14 +1,20 @@
 ---
-title: "traitement_SIG"
+title: "Prépraration des données des USRA associées aux stations"
 output: html_document
 ---
 
+# Installation
+
+## Chargement packages
 ```{r}
 library(sf)
 library(dplyr)
 ```
 
+
+## Chargement données
 ```{r}
+#table contenant les stations étudiées, avec les rangs de strahler et les HER2
 stations <- st_read(here::here("Data/clean_data/", 
                                "stations_HER_str.gpkg")) %>% 
   select(
@@ -42,15 +48,19 @@ stations <- st_read(here::here("Data/clean_data/",
         TRUE ~ CdHER2
       )) %>% 
   distinct()
+```
 
+```{r}
 #Départements de Normandie
 dept_normandie <- sf::st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"),
                               quiet = TRUE)
 
+#Hydroécorégions de niveau 2
 HER2 <- sf::read_sf(here::here("Data/raw_data/qgis", "Hydroecoregion2.gpkg"))  %>%
   st_transform(st_crs(stations)) %>% 
   sf::st_intersection(dept_normandie) #sélection par intersection
 
+# Regrouper certaines HER2 pour l'étude
 HER2_regroup <- HER2%>% 
   mutate(
       NomHER2_modif = case_when(
@@ -82,8 +92,9 @@ st_write(
 ```
 
 # Préparer les données de pressions à partir des données PRHYMO
+
+## Importer les données PRHYMO
 ```{r}
-dept_normandie <- st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"))
 usra_LB <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_loire_bretagne_062024_1_2/usra_synthese.shp")
 usra_SN <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_seine_normandie_062024_1_2/usra_synthese.shp")
 ```
@@ -91,11 +102,13 @@ usra_SN <- st_read("R:/SIG/DR/1_PROJETS/PRHYMO_SN_LB/prhymo_seine_normandie_0620
 
 ```{r}
 #Découper les couches USRA pour garder la zone correspondant à la Normandie
+#bassin Loire-Bretagne
 usra_LB_NOR <- st_intersection(
   usra_LB,
   dept_normandie
 )
 
+#Bassin Seine-Normandie
 usra_SN_NOR <- st_intersection(
   usra_SN,
   dept_normandie
@@ -115,23 +128,36 @@ st_write(
   delete_dsn = TRUE
 )
 ```
+
+## Identifier les USRA les plus proches des stations
 ```{r}
-#identifier les tronçons les plus proches de nos stations
+#identifier les USRA les plus proches de nos stations
 indice_usra <- st_nearest_feature(
   stations,
   usra_NOR)
 
+# Récupérer les géométries et attributs des USRA associées
 usra_station <- usra_NOR[indice_usra, ]
 ```
 
 
 ```{r}
+# Calcul de la position de la station le long du tronçon d'USRA
+# associé. La distance est mesurée depuis l'origine de la
+# géométrie de l'USRA jusqu'à la projection de la station sur le tronçon.
+
+# Identifier le type géométrique de chaque USRA sélectionnée
 type_geom <- st_geometry_type(usra_station)
 
+#Conserver les géométries de type "LINESTRING"
 idx_lines <- which(type_geom == "LINESTRING")
 
+
+# Initialiser un vecteur destiné à stocker la position de chaque
+# station le long de son USRA associée
 position_usra <- rep(NA_real_, nrow(usra_station))
 
+# Calculer la distance entre l'origine du tronçon USRA et la projection de la station sur ce tronçon
 position_usra[idx_lines] <- st_line_project(
   st_geometry(usra_station[idx_lines, ]),
   st_geometry(stations[idx_lines, ]),
@@ -141,22 +167,27 @@ position_usra[idx_lines] <- st_line_project(
 
 
 ```{r}
-#Faire une jointure pour associer les données des USRA à nos stations
+# Créer la table finale associant stations et USRA
+
 stations_final <- stations  %>% 
+  # Ajouter les attributs de l'USRA la plus proche
   bind_cols(
     st_drop_geometry(
       usra_NOR[indice_usra,]
     )
   ) %>% 
   distinct() %>%
+  # Ajouter la distance de la station à l'origine du tronçon USRA
   mutate(
     distance_amont_m = round(position_usra,3)
   ) %>%
   distinct()
 ```
 
+## Arrangement des données
 
 ```{r}
+#objet contenant les variables qui sur lesquelles seront groupées les données
 var_group <- c(
   "Code_station_SANDRE",
   "SME_LB_STATION_MESURE_EAUX_SURFACE",
@@ -178,6 +209,8 @@ var_group <- c(
 ```
 
 ```{r}
+#objet contenant les variables d'étude des pressions
+
 vars_pression <- c(
   "agri3w_v", # taux d'agriculture intensive à proximité du lit mineur, en %
     "agribv_v", #taux de cultures agricoles intensives dans le bv, en %
@@ -195,6 +228,7 @@ vars_pression <- c(
     "veget10_v", #taux de boisement 10 m de part et d'autre du lit mineur théorique, en %
     "veget60_v" #taux de boisement 60 m de part et d'autre du lit mineur théorique, en %
 )
+
 CARHYCE_usra_pressions <- stations_final %>% 
   select(
    all_of(var_group),
@@ -206,6 +240,7 @@ CARHYCE_usra_pressions <- stations_final %>%
 
 
 ```{r}
+#objet contenant les variables d'étude des probabilités d'altération
 alt_vars <- c(
   "hyd_dyn_cl",
     "hyd_qte_cl",
@@ -230,7 +265,7 @@ CARHYCE_usra_alteration <- stations_final %>%
   mutate(
     across(
       all_of(alt_vars),
-      ~ recode(
+      ~ recode( # renommer les classes d'altération
         .,
         "tres_faible" = "Très faible",
         "faible" = "Faible",
@@ -243,8 +278,7 @@ CARHYCE_usra_alteration <- stations_final %>%
 ```
 
 
-
-
+# Sauvegarder les données
 ```{r}
 save(CARHYCE_usra_pressions,
      CARHYCE_usra_alteration,
