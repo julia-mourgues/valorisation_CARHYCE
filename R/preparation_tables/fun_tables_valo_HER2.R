@@ -1,3 +1,31 @@
+#' Préparer les tables de valorisation par HER2
+#'
+#' Génère les tables descriptives et les jeux de données nécessaires à
+#' l'analyse et à la valorisation des résultats par HER2. La fonction
+#' calcule notamment les statistiques IHC et IMG, prépare les données
+#' relatives aux métriques et paramètres hydromorphologiques au format
+#' long, ainsi que les données nécessaires aux représentations graphiques
+#' des modèles de référence.
+#'
+#' @param data Table contenant les données de dernière opération des
+#'   stations à valoriser.
+#' @param data_coef_armoricain Table contenant les coefficients du modèle
+#'   de référence armoricain.
+#' @param data_coef_tables_calcaires Table contenant les coefficients du
+#'   modèle de référence des tables calcaires.
+#'
+#' @return Une liste contenant les tables statistiques, jeux de données
+#'   préparés pour la valorisation par HER2 et tables nécessaires aux
+#'   représentations graphiques.
+#'
+#' @examples
+#' \dontrun{
+#' tables_valo_HER2(
+#'   data = data_valo_last_ope,
+#'   data_coef_armoricain = coef_armoricain,
+#'   data_coef_tables_calcaires = coef_tables_calcaires
+#' )
+#' }
 tables_valo_HER2 <- function(data,
                              data_coef_armoricain,
                              data_coef_tables_calcaires){
@@ -9,7 +37,7 @@ tables_valo_HER2 <- function(data,
     summarise( n_HER2 = n_distinct(CdHER2),
                .groups = "drop")
   
-  table_noms_HER2 <- data_valo_last_ope %>% 
+  table_noms_HER2 <- data %>% 
     ungroup() %>% 
     select(CdHER2,
            NomHER2,
@@ -121,7 +149,7 @@ tables_valo_HER2 <- function(data,
   x_max_TC <- max(table_TC$`Surface BV (km2)`) + 100
   
   #prédire les valeurs des modèles de référence, par HER1
-  pred_armoricain <- coef_armoricain %>%
+  pred_armoricain <- data_coef_armoricain %>%
     tidyr::expand_grid(
       x = seq(1, x_max_armoricain, length.out = 200)
     ) %>%
@@ -129,7 +157,7 @@ tables_valo_HER2 <- function(data,
       y = a * x^b
     )
   
-  pred_tables_calcaires <- coef_tables_calcaires %>%
+  pred_tables_calcaires <- data_coef_tables_calcaires %>%
     tidyr::expand_grid(
       x = seq(1, x_max_TC, length.out = 200)
     ) %>%

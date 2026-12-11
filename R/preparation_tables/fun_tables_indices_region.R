@@ -17,7 +17,7 @@ tables_IHC_region <- function(data,
   #compter le nombre de na dans les données d'IHC
   na_IHC <- data %>%
     dplyr::ungroup() %>% 
-    distinct() %>% 
+    dplyr::distinct() %>% 
     dplyr::summarise(
       n_na=sum(is.na(IHC)), #compter le nombre de na
       n_valeurs=sum(!is.na(IHC)),
@@ -42,7 +42,7 @@ tables_IHC_region <- function(data,
   #calcul du nombre de station par classe de note d'écart IHC
   n_sta_note_IHC <- data %>% 
     dplyr::ungroup() %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::group_by(`Classe IHC`) %>% #grouper par classe d'écart
     dplyr::summarise(n_station = dplyr::n_distinct(`Code station`),
                      .groups = "drop") %>% #compter le nombre de stations
@@ -105,7 +105,7 @@ tables_IHC_region <- function(data,
     dplyr::ungroup() %>% 
     dplyr::arrange(`Modèle référence IMG`)
   
-  #passage au format long afin de pouvoir comparer les résultats des station 
+  #passage au format long afin de pouvoir comparer les résultats des stations 
   # utilisées comme références ou non à ceux des stations RRP
   valo_last_ope_IHC_long <- data %>% 
     dplyr::select(`Identifiant opération`,
@@ -145,7 +145,7 @@ tables_IHC_region <- function(data,
   stat_IHC_region_reseaux <- valo_last_ope_IHC_long %>% 
     dplyr::ungroup() %>% 
     dplyr::filter(!(is.na(IHC))) %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::group_by(val_Appartenance) %>% 
     dplyr::summarise(
       med = round(median(IHC),3), #médiane
@@ -159,7 +159,7 @@ tables_IHC_region <- function(data,
   stat_IHC_HER1_reseaux <- valo_last_ope_IHC_long %>% 
     dplyr::ungroup() %>% 
     dplyr::filter(!(is.na(IHC))) %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::group_by(val_Appartenance,`Modèle référence IMG`) %>% 
     dplyr::summarise(
       med = round(median(IHC, na.rm=TRUE),3), #médiane
@@ -170,7 +170,7 @@ tables_IHC_region <- function(data,
       n_value = dplyr::n(),#nombre de valeurs prises en compte
       .groups = "drop")  
   
-  # créer une liste contenant les nouvelles tables
+  # Regrouper l'ensemble des tables produites dans une liste
   list(
     na_IHC = na_IHC,
     stat_IHC_region = stat_IHC_region,
@@ -201,7 +201,7 @@ tables_IMG_region <- function(data,
   #compter le nombre de na dans les données d'IMG
   na_IMG <- data %>%
     dplyr::ungroup() %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::summarise(
       n_na=sum(is.na(IMG)), #compter le nombre de NA
       n_valeurs=sum(!is.na(IMG)),
@@ -210,7 +210,7 @@ tables_IMG_region <- function(data,
   #calcul des statistiques sur les données IMG
   stat_IMG_region <- data %>% 
     dplyr::ungroup() %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::filter(!(is.na(IMG))) %>% #retirer les NA
     dplyr::group_by(Station_ref_lib) %>% 
     dplyr::summarise(
@@ -224,7 +224,7 @@ tables_IMG_region <- function(data,
   
   n_sta_note_IMG <- data %>% 
     dplyr::ungroup() %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::group_by(`Classe écart IMG`) %>% 
     dplyr::summarise(
       n_station = dplyr::n_distinct(`Code station`),
@@ -298,7 +298,7 @@ tables_IMG_region <- function(data,
            Station_ref_lib,
            IMG
     ) %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::mutate(
       lib_reseau = dplyr::case_when(
         reseau=="RCS + RRP" ~ "RRP",
@@ -319,7 +319,7 @@ tables_IMG_region <- function(data,
   stat_IMG_region_reseaux <- valo_last_ope_IMG_long %>% 
     dplyr::ungroup() %>% 
     dplyr::filter(!(is.na(IMG))) %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::group_by(val_Appartenance) %>% 
     dplyr::summarise(
       med = median(IMG, na.rm=TRUE), #médiane
@@ -333,7 +333,7 @@ tables_IMG_region <- function(data,
   stat_IMG_HER1_reseaux <- valo_last_ope_IMG_long %>% 
     dplyr::ungroup() %>% 
     dplyr::filter(!(is.na(IMG))) %>% 
-    distinct() %>%
+    dplyr::distinct() %>%
     dplyr::group_by(val_Appartenance,
                     `Modèle référence IMG`) %>% 
     summarise(
