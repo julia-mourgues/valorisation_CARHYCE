@@ -50,8 +50,16 @@ library(ggtern)
 
 ```{r chargement_fonctions,echo = FALSE,warning = FALSE,message = FALSE }
 #charger l'ensemble des fichiers .R du dossier contenant les fonctions
+fichiers_R_base <- list.files(
+  here::here("R/01_fonctions_communes_valorisation"),
+  pattern = "\\.R$",
+  full.names = TRUE
+)
+
+invisible(lapply(fichiers_R_base, source))
+
 fichiers_R <- list.files(
-  here::here("R/figures_valorisation"),
+  here::here("R/02_fonctions_valorisation_HER2"),
   pattern = "\\.R$",
   full.names = TRUE
 )
@@ -489,7 +497,7 @@ graph_str_55 <- graph_rang_str_HER2(
   Nom_HER2 = "MA-nord est"
 )
 
-graph_long_55 <- graph_longueur_TGH(
+graph_long_55 <- graph_longueur_USRA(
   data=CARHYCE_usra_pressions,
   Nom_HER2 = "MA-nord est",
   obj_sta= sta_55
@@ -542,7 +550,7 @@ Figure 12 : Proportion des surfaces occupées par les différentes classes d'occ
 Les résultats ci-dessous caractérisent uniquement les contextes environnementaux associés aux stations étudiées et non l'ensemble de l'HER2-55 : « Massif Armoricain-nord est ».
 
 ```{r graph_pressions_55, fig.width=13, fig.height = 9.5, dpi=300}
-histo_55 <- graph_pression(data=CARHYCE_usra_pressions,
+histo_55 <- graph_pression_HER2(data=CARHYCE_usra_pressions,
                            nom_HER2 = "MA-nord est",
                            obj_sta= sta_55)
 
@@ -554,7 +562,7 @@ Figure 13 : Distribution des indicateurs de pression calculés pour les USRA ass
 :::
 
 ```{r graph_alteration_55, fig.width=13, fig.height = 6, dpi=300}
-plot_55<-graph_alteration (data=CARHYCE_usra_alteration,
+plot_55<-graph_alteration_HER2 (data=CARHYCE_usra_alteration,
                         nom_HER2 ="MA-nord est",
                         obj_sta = sta_55)
 
@@ -675,7 +683,7 @@ La **Figure 17** présente la distribution des valeurs obtenues pour ces 6 métr
 
 
 ```{r metriques_IMG_55, fig.width=13, fig.height = 6, dpi=300}
-graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+graph <- graph_IMG_metriques_HER2 (data_long =metriques_IMG_HER2_long,
                               nom_HER2 = "MA-nord est",
                               data_prediction_armoricain = pred_armoricain,
                               data_prediction_TC = pred_tables_calcaires)
@@ -838,7 +846,7 @@ graph_str_NMC <- graph_rang_str_HER2(
   Nom_HER2 = "Nord Manche-Calvados"
 )
 
-graph_long_NMC <- graph_longueur_TGH(
+graph_long_NMC <- graph_longueur_USRA(
   data=CARHYCE_usra_pressions,
   Nom_HER2 = "Nord Manche-Calvados",
   obj_sta=sta_NMC
@@ -897,7 +905,7 @@ Les résultats ci-dessous caractérisent uniquement les contextes environnementa
 
 
 ```{r graph_pressions_NMC, fig.width=13, fig.height = 9.5, dpi=300}
-histo_NMC <- graph_pression(data=CARHYCE_usra_pressions,
+histo_NMC <- graph_pression_HER2(data=CARHYCE_usra_pressions,
                            nom_HER2 = "Nord Manche-Calvados",
                            obj_sta=sta_NMC )
 
@@ -911,7 +919,7 @@ Figure 24 : Distribution des indicateurs de pression calculés pour les USRA ass
 
 
 ```{r graph_alteration_NMC, fig.width=13, fig.height = 6, dpi=300}
-plot_NMC<-graph_alteration (data=CARHYCE_usra_alteration,
+plot_NMC<-graph_alteration_HER2 (data=CARHYCE_usra_alteration,
                             nom_HER2 ="Nord Manche-Calvados",
                             obj_sta=sta_NMC )
 
@@ -999,7 +1007,7 @@ La **Figure 28** présente la distribution des valeurs obtenues pour ces 6 métr
 
 
 ```{r metriques_IMG_NMC, fig.width=12, fig.height = 6, dpi=300}
-graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+graph <- graph_IMG_metriques_HER2 (data_long =metriques_IMG_HER2_long,
                               nom_HER2 = "Nord Manche-Calvados",
                               data_prediction_armoricain = pred_armoricain,
                               data_prediction_TC = pred_tables_calcaires)
@@ -1148,7 +1156,7 @@ graph_str_54 <- graph_rang_str_HER2(
   Nom_HER2 = "TC-Nord Loire-Perche"
 )
 
-graph_long_54 <- graph_longueur_TGH(
+graph_long_54 <- graph_longueur_USRA(
   data=CARHYCE_usra_pressions,
   Nom_HER2 = "TC-Nord Loire-Perche",
   obj_sta = sta_54
@@ -1207,7 +1215,7 @@ Les résultats ci-dessous caractérisent uniquement les contextes environnementa
 
 
 ```{r graph_pressions_54, fig.width=13, fig.height = 9.5, dpi=300}
-histo_54<- graph_pression(data=CARHYCE_usra_pressions,
+histo_54<- graph_pression_HER2(data=CARHYCE_usra_pressions,
                           nom_HER2 = "TC-Nord Loire-Perche",
                           obj_sta = sta_54 )
 
@@ -1220,7 +1228,7 @@ Figure 35 : Distribution des indicateurs de pression calculés pour les USRA ass
 
 
 ```{r graph_alteration_54, fig.width=13, fig.height = 6, dpi=300}
-plot_54<-graph_alteration (data=CARHYCE_usra_alteration,
+plot_54<-graph_alteration_HER2 (data=CARHYCE_usra_alteration,
                         nom_HER2 ="TC-Nord Loire-Perche",
                         obj_sta = sta_54)
 
@@ -1309,7 +1317,7 @@ La **Figure 39** présente la distribution des valeurs obtenues pour ces 6 métr
 
 
 ```{r metriques_IMG_54, fig.width=12, fig.height = 6, dpi=300}
-graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+graph <- graph_IMG_metriques_HER2 (data_long =metriques_IMG_HER2_long,
                               nom_HER2 = "TC-Nord Loire-Perche",
                               data_prediction_armoricain = pred_armoricain,
                               data_prediction_TC = pred_tables_calcaires)
@@ -1460,7 +1468,7 @@ graph_str_ESM <- graph_rang_str_HER2(
   Nom_HER2 = "TC-Eure-Seine Maritime"
 )
 
-graph_long_ESM <- graph_longueur_TGH(
+graph_long_ESM <- graph_longueur_USRA(
   data=CARHYCE_usra_pressions,
   Nom_HER2 = "TC-Eure-Seine Maritime",
   obj_sta= sta_ESM
@@ -1514,7 +1522,7 @@ Figure 45 : Proportion des surfaces occupées par les différentes classes d'occ
 
 
 ```{r graph_pressions_ESM, fig.width=13, fig.height = 9.5, dpi=300}
-histo_ESM<- graph_pression(data=CARHYCE_usra_pressions,
+histo_ESM<- graph_pression_HER2(data=CARHYCE_usra_pressions,
                            nom_HER2 = "TC-Eure-Seine Maritime",
                            obj_sta= sta_ESM)
 
@@ -1527,7 +1535,7 @@ Figure 46 : Distribution des indicateurs de pression calculés pour les USRA ass
 
 
 ```{r graph_alteration_ESM, fig.width=13, fig.height = 6.5, dpi=300}
-plot_ESM<-graph_alteration (data=CARHYCE_usra_alteration,
+plot_ESM<-graph_alteration_HER2 (data=CARHYCE_usra_alteration,
                         nom_HER2 ="TC-Eure-Seine Maritime",
                         obj_sta= sta_ESM)
 
@@ -1615,7 +1623,7 @@ La **Figure 50** présente la distribution des valeurs obtenues pour ces 6 métr
 
 
 ```{r metriques_IMG_ESM, fig.width=12, fig.height = 6, dpi=300}
-graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+graph <- graph_IMG_metriques_HER2 (data_long =metriques_IMG_HER2_long,
                               nom_HER2 = "TC-Eure-Seine Maritime",
                               data_prediction_armoricain = pred_armoricain,
                               data_prediction_TC = pred_tables_calcaires)
@@ -1997,7 +2005,7 @@ La **Figure 58** présente la distribution des valeurs obtenues pour ces 6 métr
 
 
 ```{r metriques_IMG_35, fig.width=12, fig.height = 6, dpi=300}
-graph <- graph_IMG_metriques (data_long =metriques_IMG_HER2_long,
+graph <- graph_IMG_metriques_HER2 (data_long =metriques_IMG_HER2_long,
                               nom_HER2 = "Pays de Bray",
                               data_prediction_armoricain = pred_armoricain,
                               data_prediction_TC = pred_tables_calcaires)
