@@ -492,9 +492,12 @@ L'HER2-55 : « Massif Armoricain-nord est » compte `r stat_stations_HER2_modif$
 
 
 ```{r str_55, fig.width=10, fig.height = 2.5, dpi=200}
-graph_str_55 <- graph_rang_str_HER2(
-  data=sta_strahler_HER2,
-  Nom_HER2 = "MA-nord est"
+sta_strahler_55 <- sta_strahler_HER2 %>% 
+    filter(NomHER2_modif== "MA-nord est") %>% 
+    distinct()
+
+graph_str_55 <- graph_rang_str(
+  data=sta_strahler_55
 )
 
 graph_long_55 <- graph_longueur_USRA(
@@ -841,9 +844,12 @@ Figure 21 : Périmètre de l'HER2 : « Nord Manche-Calvados » et localisation d
 L'HER2 : « Nord Manche-Calvados » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "Nord Manche-Calvados"]` stations, dont `r stat_stations_HER2_modif_reseau$n_station[stat_stations_HER2_modif_reseau$NomHER2_modif == "Nord Manche-Calvados" &  stat_stations_HER2_modif_reseau$"Station_ref_lib" == "ref_modele"]` est utilisée comme référence.
 
 ```{r str_NMC, fig.width=10, fig.height = 2.5, dpi=200}
-graph_str_NMC <- graph_rang_str_HER2(
-  data=sta_strahler_HER2,
-  Nom_HER2 = "Nord Manche-Calvados"
+sta_strahler_NMC <- sta_strahler_HER2 %>% 
+    filter(NomHER2_modif== "Nord Manche-Calvados") %>% 
+    distinct()
+
+graph_str_NMC <- graph_rang_str(
+  data=sta_strahler_NMC
 )
 
 graph_long_NMC <- graph_longueur_USRA(
@@ -1151,9 +1157,12 @@ L'HER2-54 : « TC-Nord Loire-Perche » compte `r stat_stations_HER2_modif$n_stat
 
 
 ```{r str_54, fig.width=10, fig.height = 2.5, dpi=200}
-graph_str_54 <- graph_rang_str_HER2(
-  data=sta_strahler_HER2,
-  Nom_HER2 = "TC-Nord Loire-Perche"
+sta_strahler_54 <- sta_strahler_HER2 %>% 
+    filter(NomHER2_modif== "TC-Nord Loire-Perche") %>% 
+    distinct()
+
+graph_str_54 <- graph_rang_str(
+  data=sta_strahler_54
 )
 
 graph_long_54 <- graph_longueur_USRA(
@@ -1463,9 +1472,12 @@ Figure 43 : Périmètre de l'HER2 : « TC-Eure-Seine Maritime » et localisation
 L'HER2 : « TC-Eure-Seine Maritime » compte `r stat_stations_HER2_modif$n_station[stat_stations_HER2_modif$NomHER2_modif == "TC-Eure-Seine Maritime"]` stations, qui ne sont pas utilisées comme références dans les modèles.
 
 ```{r str_ESM, fig.width=10, fig.height = 2.5, dpi=200}
-graph_str_ESM <- graph_rang_str_HER2(
-  data=sta_strahler_HER2,
-  Nom_HER2 = "TC-Eure-Seine Maritime"
+sta_strahler_ESM <- sta_strahler_HER2 %>% 
+    filter(NomHER2_modif== "TC-Eure-Seine Maritime") %>% 
+    distinct()
+
+graph_str_ESM <- graph_rang_str(
+  data=sta_strahler_ESM
 )
 
 graph_long_ESM <- graph_longueur_USRA(

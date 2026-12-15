@@ -34,10 +34,8 @@ knitr::opts_chunk$set(echo = FALSE,
 
 ```{r chargement_packages, warning=FALSE, message=FALSE}
 library(tidyverse)
-library(readr)
 library(here)
 library(data.table)
-library(readxl)
 library(writexl)
 library(sf)
 library(tmap)
@@ -51,8 +49,16 @@ library(ggtern)
 
 ```{r chargement_fonctions,echo = FALSE,warning = FALSE,message = FALSE }
 #charger l'ensemble des fichiers .R du dossier contenant les fonctions
+fichiers_R_base <- list.files(
+  here::here("R/01_fonctions_communes_valorisation"),
+  pattern = "\\.R$",
+  full.names = TRUE
+)
+
+invisible(lapply(fichiers_R_base, source))
+
 fichiers_R <- list.files(
-  here::here("R/fonctions_valorisation_dept"),
+  here::here("R/03_fonctions_valorisation_departement"),
   pattern = "\\.R$",
   full.names = TRUE
 )
@@ -60,14 +66,22 @@ fichiers_R <- list.files(
 invisible(lapply(fichiers_R, source))
 ```
 
-```{r}
+```{r preparation_data}
+#préparer la table contenant la dernière opération de chaque station à l'échelle de la région
+# utile pour le graphique substrat
 last_ope_region <- table_last_ope(data_valo_operation)
 
+#table contenant l'ensemble des opérations pour chaque station
+#puis filtrée sur le département
+#utilie pour connaitre nombre d'opération par années etc..
 data_valo_dept <- data_valo_operation %>% 
   filter(SME_CD_DEPARTEMENT==params$code_departement)
 
+#préparer la table contenant la dernière opération de chaque station à l'échelle du département
 last_ope_dept <- table_last_ope(data_valo_dept)
 
+#objet contenant les statons étudiées dans le département
+#permettra de filtrer les données de pression et d'occupation du sol
 stations <- last_ope_dept$`Code station`
 ```
 
@@ -91,30 +105,35 @@ Les données brutes collectées sont ensuite saisies sur la plateforme CARHYCE (
 \newpage
 # Informations générales sur le département
 
-```{r}
+```{r data_info_generales}
+#calculer les données permettant d'alimenter la première partie du rapport
 resume_dept <- data_valo_dept %>% 
   group_by(SME_CD_DEPARTEMENT) %>% 
   mutate(`Date réalisation` = base::as.Date(
       `Date réalisation`),
       annee = format(`Date réalisation`, "%Y")) %>%
-  summarise(n_sta=n_distinct(`Code station`),
-            n_ope=n_distinct(`Identifiant opération`),
-            annee_min = min(annee),
+  summarise(n_sta=n_distinct(`Code station`), #nombre de stations suivies
+            n_ope=n_distinct(`Identifiant opération`), # nombre d'opération réalisées
+            annee_min = min(annee), # années de la premiere opération dans le département
             .groups = "drop")
 
+# nombre d'HER1 constituant le territoire
 nombre_HER1_dept <- data_valo_dept %>% 
     ungroup() %>% 
     group_by(
       SME_CD_DEPARTEMENT) %>% 
-  summarise(n_HER1= n_distinct(`Modèle référence IMG`),
-            noms_HER1 = paste(sort(unique(`Modèle référence IMG`)), collapse = ", "))
+  summarise(n_HER1= n_distinct(`Modèle référence IMG`), # nombre d'HER1
+            noms_HER1 = paste(sort(unique(`Modèle référence IMG`)), #lister le nom des HER1
+                              collapse = ", ")) #en les séparant pas des virgules
 
+# nombre d'HER2 constituant le territoire
 nombre_HER2_dept <- data_valo_dept %>% 
     ungroup() %>% 
     group_by(
       SME_CD_DEPARTEMENT) %>% 
-  summarise(n_HER2= n_distinct(NomHER2),
-            noms_HER2 = paste(sort(unique(NomHER2)), collapse = ", "))
+  summarise(n_HER2= n_distinct(NomHER2),# nombre d'HER2
+            noms_HER2 = paste(sort(unique(NomHER2)), #lister le nom des HER2
+                              collapse = ", "))#en les séparant pas des virgules
 ```
 
 **`r resume_dept$n_sta` stations** sont suivies dans le département `r params$code_departement` - `r params$libelle_departement`.
@@ -122,7 +141,7 @@ Elles sont réparties sur les `r nombre_HER1_dept$n_HER1` hydro-éco-régions de
 
 
 ```{r map_dept, message=FALSE, warning=FALSE, fig.width=12, fig.height =5.5, dpi=300}
-#générer la carte présentant la localisation des stations, avec HER1 en fond de carte
+#générer la carte présentant la localisation des stations, avec HER1 et HER2 en fond de carte
 carte_dept <- carte_sta_HER1_HER2(
   data=data_valo_dept,
   cd_dept= params$code_departement,
@@ -142,10 +161,11 @@ Figure 1 : Localisation des stations suivies dans le département `r params$code
 Depuis `r resume_dept$annee_min`, `r resume_dept$n_ope` opérations ont été réalisées. Le nombre d'opérations effectuées par année est présenté en figure 2a).
 
 ```{r}
+#compter le nombre de station par rang de Strahler
 sta_strahler_dept <- data_valo_dept %>% 
     group_by(SME_CD_DEPARTEMENT, STRA_CORR) %>% 
-    summarise (n_station=n_distinct(`Code station`),
-               .groups = "drop") %>%  #nombre de station par rang de Strahler
+    summarise (n_station=n_distinct(`Code station`),#nombre de station par rang de Strahler
+               .groups = "drop") %>%  
     mutate(
       STRA_CORR = factor(
         STRA_CORR,
@@ -167,7 +187,7 @@ resume_dept_annee  <- data_valo_dept %>%
 
 ```{r graph_sta_strahler, fig.width=11, fig.height = 3, dpi=200}
 #barplot présentant le nombre de station par rang de strahler
-graph_sta_strahler <- graph_rang_str_region(data= sta_strahler_dept)
+graph_sta_strahler <- graph_rang_str(data= sta_strahler_dept)
 ope_annee <- graph_ope_annee(data = resume_dept_annee)
 
 graph <- carte <- (ope_annee | graph_sta_strahler)
@@ -184,7 +204,9 @@ Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 200
 
 ## 1- Occupations du sol
 
-```{r}
+```{r filtre_CLC}
+#filtrer les données Corine Land Cover pour être sur d'avoir seulement les stations 
+#suivies dans le département et pour lesquelles nous avons des données
 stations_CLC_dept <- stations_CLC %>% 
   filter(SME_CD_DEPARTEMENT== params$code_departement,
          Code_station_SANDRE %in% stations)
@@ -192,7 +214,7 @@ stations_CLC_dept <- stations_CLC %>%
 
 
 ```{r graph_CLC, fig.width = 7.5, fig.height=3, dpi=300}
-graph_CLC <- graph_CLC(data=stations_CLC_dept)
+graph_CLC <- graph_CLC_dept(data=stations_CLC_dept)
 
 graph_CLC
 ```
@@ -208,20 +230,22 @@ Les données PRHYMO 2024 ont été utilisées pour caractériser les pressions s
 Les informations issues de PRHYMO ont été associées aux stations par jointure spatiale avec l’USRA la plus proche. Afin de tenir compte du fait que certaines stations sont situées en amont de l’USRA associée, les valeurs des indicateurs ont été calculées comme la moyenne entre les données de cette USRA et celles de l’USRA immédiatement en amont lorsqu'elles appartiennent au même tronçon géomorphologiquement homogène. Cette méthode permet d’obtenir des indicateurs de pression ainsi que des probabilités d’altération plus représentatifs des conditions hydromorphologiques susceptibles d’influencer chaque station.
 
 
-```{r}
+```{r filtre_pressions}
+#filtrer les données de pression PRHYMO pour être sûr d'avoir seulement les stations 
+#suivies dans le département et pour lesquelles nous avons des données
 pressions_amont_dept <- CARHYCE_usra_amont_pressions %>% 
   filter(SME_CD_DEPARTEMENT== params$code_departement,
          Code_station_SANDRE %in% stations)
 ```
 
 ```{r graph_pressions, fig.width=14, fig.height = 10, dpi=300}
-histo <- graph_pression(data=pressions_amont_dept )
+histo <- graph_pression_dept(data=pressions_amont_dept )
 
 histo
 ```
 
 ::: {custom-style="TitresFigures"}
-Figure 4 : Distribution des indicateurs de pression calculés pour les USRA associées aux des `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
+Figure 4 : Distribution des indicateurs de pression calculés pour les USRA associées aux `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
 :::
 
 \newpage
@@ -255,7 +279,7 @@ Figure 5 : Distribution des résultats de 6 paramètres caractérisant l'hydromo
 Tableau 1  : Détail des résultats des 6 paramètres caractérisant l'hydromorphologie des cours d'eau obtenus pour les stations du département `r params$code_departement` - `r params$libelle_departement`
 :::
 
-```{r}
+```{r table_params}
 annexe_params <- flextable_params(last_ope_dept)
 annexe_params
 ```
@@ -290,6 +314,7 @@ Ainsi nous travaillerons seulement sur les résultats de la dernière opération
 ## 2- Notes IHC des stations suivies dans le `r params$code_departement`
 
 ```{r amplitude_date}
+# définir l'amplitude d'année pour laquelle les résultats IHC sont étudiés dans le département 
 amplitude_dept<- last_ope_dept %>% 
   select(
     `Identifiant opération`,
@@ -314,7 +339,7 @@ amplitude_dept<- last_ope_dept %>%
 Les données IHC étudiées correspondent à des opérations qui ont eu lieu entre `r amplitude_dept$annee_min` et `r amplitude_dept$annee_max`.
 
 
-```{r}
+```{r n_sta_note}
 #calcul du nombre de station par classe de note d'écart IHC
 n_sta_note_IHC_dept <- last_ope_dept %>% 
   dplyr::ungroup() %>% 
@@ -366,6 +391,7 @@ Tableau 2 : Nombre de stations par classe de notes d'écart IHC pour le départe
 :::
 
 ```{r table_n_sta_note_IHC}
+# table présentant le nombre de station par classe d'écart IHC
 table_n_sta_note_IHC <- mef_n_sta_note(data = n_sta_note_IHC_dept,
                                        palette= palette_ecart_IHC,
                                        lib_note= "Note IHC")
@@ -375,6 +401,7 @@ table_n_sta_note_IHC
 ### a) Répartition spatiale des résultats d'IHC
 
 ```{r map_IHC, results='hide'}
+#carte présentant les résultats IHC
 carte_IHC <- creer_carte_indice_dept(data_valo = last_ope_dept,
                                 var_indice= "IHC",
                                 var_classe_indice= "Classe IHC",
@@ -403,6 +430,8 @@ Afin de mieux comprendre les résultats d'IHC, nous allons nous intéresser aux 
 
 
 ```{r metriques_ihc, fig.width=13, fig.height = 6, dpi=300}
+#graphique présentant la distribution des valeurs obtenues dans le département 
+#pour chaque métrique de l'IHC
 graph<- graph_metriques_IHC_dept(
   data = last_ope_dept,
   bornes_indice = bornes_metriques_IHC
@@ -419,6 +448,7 @@ Tableau 3 : Résultats d'IHC et de ses métriques pour les stations du départem
 :::
 
 ```{r table_resume_IHC}
+# table présentant les résultats obtenus pour les 6 métriques de l'IHC
 table_resume <- mef_table_stations_note_dept(
   data=last_ope_dept
 )
@@ -438,15 +468,16 @@ graph_granulo
 ```
 
 ::: {custom-style="TitresFigures"}
-Figure 8 : Triangle granulométrique présentant les proportions de fractions granulométriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`. Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données de l'HER2. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
+Figure 8 : Triangle granulométrique présentant les proportions de fractions granulométriques pour les stations du département `r params$code_departement` - `r params$libelle_departement`. Les cercles correspondent à l'ensemble des données obtenues à l'échelle de la région, les losanges bleus représentent les données du département. Dans une situation idéale, le lit serait composé d'une charge caillouteuse ou graveleuse abondante et mobile et d'un taux de fine réduit, traduisant un apport continu de sédiments depuis l'amont.
 :::
 
 
 ::: {custom-style="TitreTableaux"}
-Tableau 4 : Proportion de chaque fraction granulométrique pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par % de fines croissants.
+Tableau 4 : Proportion de chaque fraction granulométrique pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par % de fines décroissants.
 :::
 
 ```{r table_resume}
+#table présentant la proportion de chaque fraction granulométrique par station
 table <- flextable_granulo_dept(
   data=last_ope_dept
 )
@@ -491,7 +522,7 @@ Annexe 1 : Détail des 3 classes d'occupation du sol de niveau 2 les plus prése
 :::
 
 
-```{r}
+```{r annexe_clc}
 table <-flextable_CLC(stations_CLC_dept)
 table
 ```
@@ -502,7 +533,7 @@ table
 Annexe 2 : Détail des résultats des 6 indicateurs de pression calculés pour les USRA associées aux des `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
 :::
 
-```{r}
+```{r annexe_pressions}
 annexe_pressions <- flextable_pression_dept(pressions_amont_dept)
 annexe_pressions
 ```

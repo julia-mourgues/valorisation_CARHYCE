@@ -22,7 +22,7 @@ for(i in seq_len(nrow(departements))){
   rmarkdown::render(
     input = here::here(
       "Report",
-      "valorisation_departement.Rmd"
+      "Valorisation_departement.Rmd"
     ),
     params = list(
       code_departement = dep,
