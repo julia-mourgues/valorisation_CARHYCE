@@ -4,7 +4,7 @@ Ce dépôt contient les fonctions et scripts R Markdown utilisés par l'OFB Norm
 pour la valorisation des données **CARHYCE**.
 
 La valorisation est faite à 3 échelles:
-- Régional
+- Régionale
 - Par hydro-éco-région de niveau 2
 - Départementale
 
