@@ -1,13 +1,13 @@
 #' Script permettant de charger les données géographiques utilisées dans les fonctions
 #' ce qui permet d'alléger le chargement des fonctions et le .Rmd
-#' @importFrom magrittr  %>%  
 
 #définir le système de coordonnées
 crs_lambert93 <- sf::st_crs(2154)
 
 #Départements de Normandie
 dept_normandie <- sf::st_read(here::here("Data/raw_data/qgis", "Normandie_DEPARTEMENT.gpkg"),
-                              quiet = TRUE)
+                              quiet = TRUE)%>%
+  sf::st_transform(crs_lambert93)
 
 #fond de carte
 background <-
@@ -30,6 +30,7 @@ cours_eau <-
   sf::read_sf(
     "\\\\ad.intra\\dfs\\COMMUNS\\REGIONS\\nor\\DR\\OFB\\SIG\\DR\\REFERENTIEL\\BD CARTHAGE\\NOR_COURS_D_EAU.gpkg"
   ) %>%
+  sf::st_transform(crs_lambert93) %>% 
   sf::st_intersection(dept_normandie) #sélection par intersection
 
 
