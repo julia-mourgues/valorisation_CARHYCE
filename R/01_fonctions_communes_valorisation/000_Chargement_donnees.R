@@ -21,4 +21,5 @@ stations_CLC <- sf::st_read(here::here("Data/clean_data",
   sf::st_drop_geometry()
 
 bornes_pressions_PRHYMO <- readxl::read_excel(here("Data","bornes_pressions_PRHYMO.xlsx"))
+bornes_params_hydromorpho <- readxl::read_excel(here("Data","bornes_params_hydromorpho.xlsx"))
 

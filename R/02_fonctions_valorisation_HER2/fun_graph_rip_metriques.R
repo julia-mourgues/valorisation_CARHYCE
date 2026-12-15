@@ -15,7 +15,7 @@ graph_metriques_Rip <- function(data_long,
                                  bornes_indice){
   
   # Charger les bornes et palettes de couleurs utilisées pour les graphiques
-  source(here::here("R/02_fonctions_valorisation_HER2","001_bornes_et_palettes.R"))
+  source(here::here("R/01_fonctions_communes_valorisation","001_bornes_et_palettes.R"))
   
   # Définir les libellés des métriques de ripisylve
   rip_labels <- c(
