@@ -137,7 +137,7 @@ Au total, **`r resume_region_total$n_CE` cours d'eau** ont été prospectés, av
 
 ```{r graph_sta_strahler, fig.width=4, fig.height = 1.5, dpi=200}
 #barplot présentant le nombre de station par rang de strahler
-graph_sta_strahler <- graph_rang_str_region(data= sta_strahler)
+graph_sta_strahler <- graph_rang_str(data= sta_strahler)
 graph_sta_strahler
 ```
 
