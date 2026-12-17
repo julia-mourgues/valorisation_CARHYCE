@@ -59,6 +59,22 @@ palette_col <- setNames(
 ```
 
 # 2. Fonction générique permettant de générer les cartes par département
+
+```{r}
+#date du jour de création des cartes
+date_generation <- format(Sys.time(), "%d %B %Y")
+
+# Date de l'export des données
+fichiers <- list.files(
+  path = "../Data/raw_data/export_04",
+  pattern = "^Operations_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.csv$"
+)
+
+# Récupérer la date du fichier le plus récent
+dates <- as.Date(sub("^Operations_(.*)\\.csv$", "\\1", fichiers))
+date_export <- format(max(dates), "%d/%m/%Y")
+```
+
 ```{r}
 creer_carte_departement <- function(dept){
   
@@ -225,8 +241,12 @@ creer_carte_departement <- function(dept){
       )+
     labs(title=paste0("Carte présentant les notes IMG obtenues pour les stations du département: ", 
                       nom_dept, 
-                      " - ", 
-                      dept),
+                      " (", 
+                      dept,
+                      "), générée le ",
+                      date_generation,
+                      "."),
+         caption=paste0("Les données étudiées ont été exportées depuis l'IED CARHYCE le ", date_export,"."),
        x="",
        y="",
        fill="Ecart à la référence",

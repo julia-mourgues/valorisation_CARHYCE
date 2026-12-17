@@ -15,6 +15,7 @@ library(lubridate)
 
 # 1. Chargement et préparation des données
 
+
 ```{r chargement_donnees}
 #table contenant les données d'IHC
 data_valo_operation <- readRDS(here::here("Data/clean_data", 
@@ -59,6 +60,21 @@ palette_col <- setNames(
 ```
 
 # 2. Fonction générique permettant de générer les cartes par département
+```{r}
+#date du jour de création des cartes
+date_generation <- format(Sys.time(), "%d %B %Y")
+
+# Date de l'export des données
+fichiers <- list.files(
+  path = "../Data/raw_data/export_04",
+  pattern = "^Operations_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.csv$"
+)
+
+# Récupérer la date du fichier le plus récent
+dates <- as.Date(sub("^Operations_(.*)\\.csv$", "\\1", fichiers))
+date_export <- format(max(dates), "%d/%m/%Y")
+```
+
 ```{r}
 creer_carte_departement <- function(dept){
   
@@ -225,9 +241,12 @@ creer_carte_departement <- function(dept){
       )+
     labs(title=paste0("Carte présentant les notes IHC obtenues pour les stations du département: ", 
                       nom_dept, 
-                      " - ", 
-                      dept),
-       caption="L'indicateur Hydromorphologique Carhyce (IHC) permet d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE. Il varie entre 0 et 1, où 0 correspond à l'état de référence et 1 à un état dégradé, très éloigné de l'état de référence.",
+                      " (", 
+                      dept,
+                      "), générée le ",
+                      date_generation,
+                      "."),
+       caption=paste0("L'indicateur Hydromorphologique Carhyce (IHC) permet d'évaluer l'état hydromorphologique d'une station à partir des données CARHYCE. Il varie entre 0 et 1, où 0 correspond à l'état de référence et 1 à un état dégradé, très éloigné de l'état de référence. Les données étudiées ont été exportées depuis l'IED CARHYCE le ", date_export, "."),
        x="",
        y="",
        fill="Ecart à la référence",
