@@ -275,7 +275,27 @@ saveRDS(data_valo_last_ope,
         here("Data/clean_data", "data_valo_last_ope.rds"))
 ```
 
+```{r}
+# créer une table présentant le modèle IMG utilisé pour chaque station si 
+# la station est utilisé comme référence dans les modèles ou non
+types_stations_modeles <- data_valo_last_ope %>% 
+  select(
+    SME_CD_DEPARTEMENT,
+    `Localisation station de mesure`,
+    `Code station`,
+    `Modèle référence IMG`,
+    Station_ref_lib
+         ) %>% 
+  distinct() %>% 
+  arrange(SME_CD_DEPARTEMENT, `Localisation station de mesure`) %>% 
+  rename(Dept = SME_CD_DEPARTEMENT,
+         `Libelle station` =`Localisation station de mesure`)
 
+#sauvegarder au format .xlsx
+writexl::write_xlsx(types_stations_modeles, 
+                    path = here::here("Data", "resume_type_stations.xlsx"))
+
+```
 
 ### c. Données pour valorisation à l'échelle de la région et HER 1
 ```{r data_region, results='hide'}
