@@ -759,6 +759,10 @@ table_res_Dfor
 
 #### Diversité du substrat
 
+La métrique Diversité du substrat prend en compte le taux de fines et la mobilité du substrat. 
+La proportion de fines est calculée à partir des observations du « substrat minéral » notées aux points de mesure de chaque transect.
+Tandis que la mobilité du substrat est évaluée à partir des percentiles D16, D50 et D84 issus de l’échantillonnage granulométrique de Wolman effectué sur un des radiers de la station et du calcul de la puisssance spécifique au débit Q0.01 du Réseau Hydraulique Théorique (RHT). 
+
 ```{r ggtern_55, fig.width=14, fig.height = 6, dpi=300}
 graph_granulo <- graph_granulo_HER2(
   data= data_valo_HER2_modif,
