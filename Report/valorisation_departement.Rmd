@@ -8,8 +8,8 @@ params:
   author: "Auteurs : MOURGUES Julia, BOUCHET Léa, RIVIERE Camille" 
   service: "Direction Régionale Normandie"
   structure: "Office Français de la biodiversité"
-  code_departement: "50"
-  libelle_departement: "Manche"
+  code_departement: "27"
+  libelle_departement: "Eure"
 ---
 
 ::: {custom-style="structure"}
@@ -204,12 +204,16 @@ Les rangs de Strahler proviennent de la couche réalisée par le Cemagref en 200
 
 ## 1- Occupations du sol
 
+Les données Corine Land Cover (CLC) 2018 ont été utilisées afin de caractériser l’occupation du sol autour des stations suivies, en s’intéressant aux classes de niveau 2. Pour chaque station, les données CLC ont été extraites au sein d’un tampon de 2.5 km de rayon afin de décrire l’environnement terrestre proche des stations étudiées.
+
 ```{r filtre_CLC}
 #filtrer les données Corine Land Cover pour être sur d'avoir seulement les stations 
 #suivies dans le département et pour lesquelles nous avons des données
 stations_CLC_dept <- stations_CLC %>% 
   filter(SME_CD_DEPARTEMENT== params$code_departement,
-         Code_station_SANDRE %in% stations)
+         Code_station_SANDRE %in% stations) %>% 
+  select(-id_station) %>% 
+  distinct()
 ```
 
 
@@ -235,7 +239,8 @@ Les informations issues de PRHYMO ont été associées aux stations par jointure
 #suivies dans le département et pour lesquelles nous avons des données
 pressions_amont_dept <- CARHYCE_usra_amont_pressions %>% 
   filter(SME_CD_DEPARTEMENT== params$code_departement,
-         Code_station_SANDRE %in% stations)
+         Code_station_SANDRE %in% stations)%>% 
+  distinct()
 ```
 
 ```{r graph_pressions, fig.width=14, fig.height = 10, dpi=300}
@@ -253,7 +258,7 @@ Figure 4 : Distribution des indicateurs de pression calculés pour les USRA asso
 
 Dans cette partie nous nous intéressons à 6 paramètres d'hydromorphologie susceptibles de mettre en évidence, des dysfonctionnements hydromorphologiques.
 
-- **Le coefficient de sinuosité** : Il est considéré que plus un cours d'eau est sinueux, meilleur et son état. Une valeur faible (0 à 1.05) de ce paramètre traduit un cours d'eau quasiment rectiligne, tandis qu'une valeur supérieure à 1.25 correspond à un cours d'eau sinueux à méandriforme (Malavoi et Bravard, 2010).
+- **Le coefficient de sinuosité** : Il est considéré que plus un cours d'eau est sinueux, meilleur est son état. Une valeur faible (0 à 1.05) de ce paramètre traduit un cours d'eau quasiment rectiligne, tandis qu'une valeur supérieure à 1.25 correspond à un cours d'eau sinueux à méandriforme (Malavoi et Bravard, 2010).
 
 - **Le débit plein bord**.
 
@@ -301,14 +306,14 @@ Il prend en compte les métriques suivantes :
 - **Artificialité des berges** : notée Art, elle est évaluée à partir des relevés de matériaux des berges notés à l'échelle de chaque transect.  
   
 Une note est associée à chaque métrique puis ces notes sont additionnées de la façon suivante :   
-**(GH + Dfor + Dsub + Hab + Rip + Art) / Note maximale**   
+**(GH + Dfor + Dsub + Hab + Rip + Art) / Somme des notes maximales des métriques disponibles**   
   
 
-L'IHC prend une valeur entre 0 et 1 et synthétise l'écart aux conditions de référence pour les 6 métriques. Les références sont établies à l'échelle des hydro-éco-régions de niveau 1. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort »
+L'IHC prend une valeur entre 0 et 1 et synthétise l'écart aux conditions de référence pour les 6 métriques. Les références sont établies à l'échelle des hydro-éco-régions de niveau 1. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort ». L’IHC n’est pas calculé si plus de 25% de la note n’est pas disponible pour cause de données manquantes.
 
 Etant donné l'évolution du protocole CARHYCE depuis sa mise en place, il n'est pas possible d'étudier l'évolution temporelle des métriques et indices hydromorphologiques depuis 2009. En effet, il y a eu des changements importants entre les versions *2009-2016*  et *2017*, notamment concernant la prise des mesures « Largeur Plein Bord », « Pente », « Longueur station » ainsi que pour la réalisation des transects situés sous des ponts.  
   
-Ainsi nous travaillerons seulement sur les résultats de la dernière opération de chaque station.
+Ainsi, nous travaillerons seulement sur les résultats de la dernière opération de chaque station.
 
 
 ## 2- Notes IHC des stations suivies dans le `r params$code_departement`
@@ -458,6 +463,9 @@ table_resume
 
 
 #### Substrat
+
+Les proportions des différentes fractions granulométriques présentées ci-dessous sont calculées à partir des observations du « substrat minéral » notées aux points de mesure de chaque transect. Elles sont donc indépendantes de l’échantillonnage granulométrique de Wolman effectué sur un des radiers de la station, utilisé notamment pour évaluer la mobilité potentielle du substrat. 
+
 ```{r ggtern, fig.width=14, fig.height = 8, dpi=300}
 graph_granulo <- graph_granulo_dept(
   data_region= last_ope_region ,
@@ -473,7 +481,7 @@ Figure 8 : Triangle granulométrique présentant les proportions de fractions gr
 
 
 ::: {custom-style="TitreTableaux"}
-Tableau 4 : Proportion de chaque fraction granulométrique pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par % de fines décroissants.
+Tableau 4 : Proportion de chaque fraction granulométrique pour les stations du département `r params$code_departement` - `r params$libelle_departement`, rangées par pourcentage de fines décroissant.
 :::
 
 ```{r table_resume}
@@ -530,7 +538,7 @@ table
 \newpage
 
 ::: {custom-style="TitresFigures"}
-Annexe 2 : Détail des résultats des 6 indicateurs de pression calculés pour les USRA associées aux des `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
+Annexe 2 : Détail des résultats des 10 variables de pression PRHYMO calculés pour les USRA associées aux `r resume_dept$n_sta` stations (USRA + USRA amont) du département `r params$code_departement` - `r params$libelle_departement`.
 :::
 
 ```{r annexe_pressions}

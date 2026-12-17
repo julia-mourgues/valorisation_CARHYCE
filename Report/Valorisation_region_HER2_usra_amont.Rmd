@@ -184,10 +184,10 @@ Il prend en compte les métriques suivantes :
 - **Artificialité des berges** : notée Art, elle est évaluée à partir des relevés de matériaux des berges notés à l'échelle de chaque transect.    
   
 Une note est associée à chaque métrique puis ces notes sont additionnées de la façon suivante :   
-**(GH + Dfor + Dsub + Hab + Rip + Art) / Note maximale**   
+**(GH + Dfor + Dsub + Hab + Rip + Art) / Somme des notes maximales des métriques disponibles**     
   
 
-L'IHC prend une valeur entre 0 et 1 et synthétise l'écart aux conditions de référence pour les 6 métriques. Les références sont établies à l'échelle des hydro-éco-régions de niveau 1. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort »
+L'IHC prend une valeur entre 0 et 1 et synthétise l'écart aux conditions de référence pour les 6 métriques. Les références sont établies à l'échelle des hydro-éco-régions de niveau 1. Le résultat est donné sous forme de classes d'écart à la référence, allant de « Ecart très faible » à « Ecart très fort ». L’IHC n’est pas calculé si plus de 25% de la note n’est pas disponible pour cause de données manquantes.
 
 
 ### 1- Distribution des notes IHC en Normandie
@@ -299,6 +299,7 @@ carte_IHC <- creer_carte_indice(data_valo = data_valo_last_ope,
 
 ```{r print_map_IHC, fig.width=11, fig.height = 5, dpi=400}
 carte_IHC
+
 ```
 
 ::: {custom-style="TitresFigures"}
